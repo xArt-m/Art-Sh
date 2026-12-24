@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCheck
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
@@ -315,7 +315,7 @@ private fun ChatRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chat.lastMessageStatus == MessageStatus.READ && chat.lastMessage.isNotEmpty()) {
                     Icon(
-                        Icons.Filled.CheckCheck,
+                        Icons.Filled.DoneAll,
                         contentDescription = null,
                         tint = XArtColors.Accent,
                         modifier = Modifier.size(15.dp)

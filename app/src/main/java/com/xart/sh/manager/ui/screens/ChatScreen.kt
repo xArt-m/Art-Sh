@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.xart.sh.manager.ui.screens
 
 import androidx.compose.foundation.background
@@ -21,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCheck
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forward
@@ -169,8 +170,8 @@ fun ChatScreen(
                         )
                     }
                 }
-                if (account != null) {
-                    AccountBadge(label = account.displayName.ifBlank { account.phone })
+                account?.let { acc ->
+                    AccountBadge(label = acc.displayName.ifBlank { acc.phone })
                     Spacer(Modifier.width(6.dp))
                 }
                 Box {
@@ -494,7 +495,7 @@ private fun MessageBubble(
                     if (mine) {
                         Spacer(Modifier.width(4.dp))
                         Icon(
-                            if (message.status == MessageStatus.READ) Icons.Filled.CheckCheck else Icons.Filled.Check,
+                            if (message.status == MessageStatus.READ) Icons.Filled.DoneAll else Icons.Filled.Check,
                             contentDescription = null,
                             tint = if (message.status == MessageStatus.READ) XArtColors.Accent else XArtColors.Text2,
                             modifier = Modifier.size(13.dp)
