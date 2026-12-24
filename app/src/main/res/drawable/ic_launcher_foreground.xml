@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Launcher foreground (108dp adaptive canvas, safe zone ~66dp):
-  a white chat bubble carrying a paper plane, with a small accent
-  satellite bubble at the top-right — "many accounts, one inbox".
+  one minimal white paper plane with a soft icy fold and a tiny dot —
+  simple, clean, chic.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -10,21 +10,18 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- satellite bubble (second account) -->
-    <path
-        android:fillColor="#7FD4FF"
-        android:pathData="M78,20 L90,20 A7,7 0 0 1 97,27 L97,35 A7,7 0 0 1 90,42 L84,42 L79,47 L79,42 L78,42 A7,7 0 0 1 71,35 L71,27 A7,7 0 0 1 78,20 Z" />
-
-    <!-- main bubble -->
+    <!-- paper plane (white) -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M38,26 L70,26 A13,13 0 0 1 83,39 L83,55 A13,13 0 0 1 70,68 L52,68 L38,82 L38,68 L38,68 A13,13 0 0 1 25,55 L25,39 A13,13 0 0 1 38,26 Z" />
+        android:pathData="M32,56 L76,36 L64,74 L52,60 Z" />
 
-    <!-- paper plane, accent -->
+    <!-- plane fold (icy white-blue) -->
     <path
-        android:fillColor="#1B9BD8"
-        android:pathData="M35,52 L75,33 L63,64 L53,53 Z" />
+        android:fillColor="#CFE8FF"
+        android:pathData="M52,60 L76,36 L59,67 Z" />
+
+    <!-- small accent dot -->
     <path
-        android:fillColor="#0E7FB8"
-        android:pathData="M53,53 L75,33 L59,60 Z" />
+        android:fillColor="#99FFFFFF"
+        android:pathData="M66,27.5 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
 </vector>

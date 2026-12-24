@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import com.xart.sh.manager.XArtApp
+import com.xart.sh.manager.ui.components.copyToClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +91,8 @@ fun SettingsScreen(
     val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
     val activeAcc = accounts.firstOrNull { it.isActive } ?: accounts.firstOrNull()
     var themeMsg by remember { mutableStateOf<String?>(null) }
+    var diag by remember { mutableStateOf<String?>(null) }
+    var diagRunning by remember { mutableStateOf(false) }
 
     fun openSupport() {
         runCatching {
@@ -218,6 +223,35 @@ fun SettingsScreen(
                         scope.launch { app.container.db.clearAllTables() }
                     }
                     Spacer(Modifier.height(12.dp))
+                    SettingsHeader("اتصال و وضعیت سرورها")
+                    SettingsRow(if (diagRunning) "در حال تست اتصال…" else "تست اتصال به سرورهای شاد") {
+                        if (!diagRunning) {
+                            diagRunning = true
+                            scope.launch {
+                                diag = runCatching { buildDiagReport(app) }
+                                    .getOrDefault("تست اتصال ناموفق بود.")
+                                diagRunning = false
+                            }
+                        }
+                    }
+                    diag?.let { report ->
+                        Spacer(Modifier.height(6.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(XArtColors.Surface)
+                                .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(report, color = XArtColors.Text, fontSize = 13.sp)
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(onClick = { copyToClipboard(context, report) }) {
+                                Text("کپی گزارش", color = XArtColors.Accent)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("پشتیبانی")
                     SettingsRow("پشتیبانی و سوالات (@idofss)") { openSupport() }
                     SettingsRow("قوانین و مقررات (@idofss)") { openSupport() }
@@ -289,6 +323,27 @@ fun SettingsScreen(
     }
 }
 
+private suspend fun buildDiagReport(app: XArtApp): String {
+    val accounts = app.container.accountManager.accounts()
+    if (accounts.isEmpty()) return "هنوز حسابی اضافه نشده است."
+    val lines = mutableListOf<String>()
+    lines += "حساب‌های متصل: ${accounts.size}"
+    for (acc in accounts.take(3)) {
+        val name = acc.displayName.ifBlank { acc.phone }
+        lines += runCatching { app.container.accountManager.clientFor(acc).pingServer() }
+            .fold(
+                onSuccess = { "«$name»: متصل — ${it} میلی‌ثانیه" },
+                onFailure = { "«$name»: خطا — ${it.message?.take(80) ?: "ناموفق"}" }
+            )
+    }
+    val last = accounts.maxByOrNull { it.lastSyncAt }?.lastSyncAt ?: 0L
+    if (last > 0) {
+        val minutes = (System.currentTimeMillis() - last) / 60000
+        lines += "آخرین همگام‌سازی: " + if (minutes < 1) "همین الان" else "$minutes دقیقه پیش"
+    }
+    return lines.joinToString("\n")
+}
+
 private fun languageLabel(code: String): String = when (code) {
     "fa" -> "فارسی"
     "en" -> "English"
@@ -302,8 +357,9 @@ private fun ThemePresetRow(label: String, selected: Boolean, onClick: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(XArtColors.Surface)
+            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -317,7 +373,7 @@ private fun ThemePresetRow(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable
 private fun SettingsHeader(text: String) {
-    Text(text, color = XArtColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(text, color = XArtColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(6.dp))
 }
 
@@ -327,8 +383,9 @@ private fun SettingsRow(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(XArtColors.Surface)
+            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -343,8 +400,9 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(XArtColors.Surface)
+            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

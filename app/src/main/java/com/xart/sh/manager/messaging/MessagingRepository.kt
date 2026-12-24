@@ -10,7 +10,14 @@ import com.xart.sh.manager.data.MessageStatus
 import com.xart.sh.manager.data.MessageType
 import com.xart.sh.manager.data.ShadAccount
 import com.xart.sh.manager.shad.ShadException
+import com.xart.sh.manager.shad.ShadChatInfo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 
 /**
@@ -60,41 +67,73 @@ class MessagingRepository(
 
     // ---------- sync (per account, isolated) ----------
 
+    private suspend fun upsertChat(account: ShadAccount, c: ShadChatInfo) {
+        val id = "${account.id}:${c.guid}"
+        val existing = db.chatDao().byId(id)
+        db.chatDao().upsert(
+            Chat(
+                id = id,
+                accountId = account.id,
+                shadGuid = c.guid,
+                title = c.title.ifBlank { existing?.title ?: c.guid },
+                avatarUrl = c.avatarUrl.ifBlank { existing?.avatarUrl ?: "" },
+                isGroup = c.isGroup,
+                isChannel = c.isChannel,
+                lastMessage = c.lastMessage.ifBlank { existing?.lastMessage ?: "" },
+                lastMessageAt = if (c.lastMessageAt > 0) c.lastMessageAt else existing?.lastMessageAt ?: 0L,
+                unreadCount = c.unreadCount,
+                archive = existing?.archive ?: Archive.MAIN,
+                contactPhone = c.contactPhone.ifBlank { existing?.contactPhone ?: "" },
+                contactUsername = c.contactUsername.ifBlank { existing?.contactUsername ?: "" }
+            )
+        )
+    }
+
     /** Pull chats + recent history for ONE account. Failures stay local. */
     suspend fun syncAccount(account: ShadAccount): AppResult<Unit> {
         return try {
             val client = accounts.clientFor(account)
-            val chats = client.getChats()
-            for (c in chats) {
-                val id = "${account.id}:${c.guid}"
-                val existing = db.chatDao().byId(id)
-                db.chatDao().upsert(
-                    Chat(
-                        id = id,
-                        accountId = account.id,
-                        shadGuid = c.guid,
-                        title = c.title.ifBlank { existing?.title ?: c.guid },
-                        avatarUrl = c.avatarUrl.ifBlank { existing?.avatarUrl ?: "" },
-                        isGroup = c.isGroup,
-                        isChannel = c.isChannel,
-                        lastMessage = c.lastMessage.ifBlank { existing?.lastMessage ?: "" },
-                        lastMessageAt = if (c.lastMessageAt > 0) c.lastMessageAt else existing?.lastMessageAt ?: 0L,
-                        unreadCount = c.unreadCount,
-                        archive = existing?.archive ?: Archive.MAIN,
-                        contactPhone = c.contactPhone.ifBlank { existing?.contactPhone ?: "" },
-                        contactUsername = c.contactUsername.ifBlank { existing?.contactUsername ?: "" }
-                    )
-                )
+            // Stream pages: the inbox fills progressively instead of
+            // waiting for the whole pagination to finish first.
+            val chats = ArrayList<ShadChatInfo>()
+            client.getChats { page ->
+                chats += page
+                for (c in page) upsertChat(account, c)
             }
-            // History for the most recent chats (lazy, bounded).
-            for (c in chats.sortedByDescending { it.lastMessageAt }.take(10)) {
-                syncHistory(account, c.guid, limit = 30)
+            // History for the most recent chats — fetched in parallel
+            // (bounded) so the first screenful is ready almost at once.
+            coroutineScope {
+                val sem = Semaphore(5)
+                chats.sortedByDescending { it.lastMessageAt }.take(12)
+                    .map { c ->
+                        async {
+                            sem.withPermit {
+                                runCatching { syncHistory(account, c.guid, limit = 30) }
+                            }
+                        }
+                    }.awaitAll()
             }
             db.accountDao().upsert(account.copy(lastSyncAt = System.currentTimeMillis()))
             AppResult.Ok(Unit)
         } catch (e: ShadException) {
             AppResult.Err(e.message ?: "همگام‌سازی ناموفق بود.")
         }
+    }
+
+    /** Sync every connected account in parallel (independent sessions). */
+    suspend fun syncAllAccounts() {
+        val list = accounts.accounts()
+        supervisorScope {
+            list.map { acc -> async { runCatching { syncAccount(acc) } } }.awaitAll()
+        }
+    }
+
+    /** True when the inbox should refresh on screen entry (stale or never synced). */
+    suspend fun needsSync(): Boolean {
+        val list = accounts.accounts()
+        if (list.isEmpty()) return false
+        val cutoff = System.currentTimeMillis() - 3 * 60 * 1000L
+        return list.any { it.lastSyncAt < cutoff }
     }
 
     suspend fun syncHistory(account: ShadAccount, chatGuid: String, limit: Int = 50) {

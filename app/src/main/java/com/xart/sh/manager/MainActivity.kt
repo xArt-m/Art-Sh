@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Person
@@ -83,7 +87,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val app = applicationContext as XArtApp
-            val theme by app.container.prefs.theme.collectAsState(initial = AppTheme.TELEGRAM_DARK)
+            val theme by app.container.prefs.theme.collectAsState(initial = AppTheme.GLASS)
             val customName by app.container.prefs.customThemeName.collectAsState(initial = null)
             val customVersion by app.container.prefs.customThemeVersion.collectAsState(initial = 0L)
             // Parse the imported Telegram theme off the main thread whenever
@@ -107,6 +111,7 @@ class MainActivity : ComponentActivity() {
                             AppTheme.BLACK -> "themes/darkblue.attheme"
                             AppTheme.BLUE -> "themes/bluebubbles.attheme"
                             AppTheme.DAY -> "themes/day.attheme"
+                            AppTheme.GLASS -> null
                             AppTheme.CUSTOM -> null
                         }
                         asset?.let { name ->
@@ -151,7 +156,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     }
 
     Scaffold(
-        containerColor = XArtColors.Bg,
+        containerColor = Color.Transparent,
         bottomBar = {
             // Floating pill tab bar (Telegram-style, as in the reference photos).
             val accounts by app.container.accountManager.observeAccounts()
@@ -173,7 +178,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                             spotColor = Color.Black.copy(alpha = 0.45f)
                         )
                         .clip(RoundedCornerShape(32.dp))
-                        .background(XArtColors.Surface.copy(alpha = 0.97f))
+                        .background(XArtColors.Surface2.copy(alpha = 0.55f))
                         .border(1.dp, XArtColors.Divider.copy(alpha = 0.4f), RoundedCornerShape(32.dp))
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -192,7 +197,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(26.dp))
-                                .background(if (selected) XArtColors.Accent else Color.Transparent)
+                                .background(if (selected) Color.White else Color.Transparent)
                                 .clickable { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } }
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -215,14 +220,14 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                         else -> Icons.Filled.Settings
                                     },
                                     contentDescription = null,
-                                    tint = if (selected) Color.White else XArtColors.Text2,
+                                    tint = if (selected) Color(0xFF0B0F19) else XArtColors.Text2,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 label,
-                                color = if (selected) Color.White else XArtColors.Text2,
+                                color = if (selected) Color(0xFF0B0F19) else XArtColors.Text2,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -232,11 +237,13 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             }
         }
     ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = start,
-            modifier = Modifier.padding(padding)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            GlassBackdrop()
+            NavHost(
+                navController = nav,
+                startDestination = start,
+                modifier = Modifier.fillMaxSize()
+            ) {
             composable("chats") {
                 ChatsScreen(
                     onOpenChat = { nav.navigate("chat/$it") },
@@ -301,6 +308,32 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                     onOpenChat = { nav.navigate("chat/$it") }
                 )
             }
+            }
         }
+    }
+}
+
+/** Liquid-glass ambience: deep gradient plus soft colored glows. */
+@Composable
+private fun GlassBackdrop() {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width; val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF0C1426), Color(0xFF070B16), Color(0xFF04060C))
+            )
+        )
+        fun glow(color: Color, alpha: Float, cx: Float, cy: Float, r: Float) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+                    center = Offset(w * cx, h * cy), radius = w * r
+                ),
+                radius = w * r, center = Offset(w * cx, h * cy)
+            )
+        }
+        glow(Color(0xFF0A84FF), 0.38f, 0.12f, 0.02f, 0.85f)
+        glow(Color(0xFF5E5CE6), 0.30f, 0.98f, 0.34f, 0.75f)
+        glow(Color(0xFF64D2FF), 0.20f, 0.25f, 1.02f, 0.80f)
     }
 }

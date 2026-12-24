@@ -26,8 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class ShadTransport(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build(),
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true }
 ) {
@@ -38,10 +39,17 @@ class ShadTransport(
     fun urlsInOrder(): List<String> {
         val urls = apiUrls.ifEmpty { DEFAULT_API_URLS }
         val start = Math.floorMod(index.get(), urls.size)
-        return (0 until urls.size).map { urls[(start + it) % urls.size] }
+        return (0 until urls.size).map { urls[(start + it) % urls.size] }.take(4)
     }
 
     fun rotate() { index.incrementAndGet() }
+
+    /** Remember the endpoint that just answered so later calls start there. */
+    fun markGood(url: String) {
+        var i = apiUrls.indexOf(url)
+        if (i < 0) i = apiUrls.indexOf(url.trimEnd('/'))
+        if (i >= 0) index.set(i)
+    }
 
     fun storages(): Map<String, String> {
         if (storageUrls.isEmpty()) discoverDataCenters()

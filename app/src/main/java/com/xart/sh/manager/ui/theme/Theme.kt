@@ -24,6 +24,7 @@ import com.xart.sh.manager.core.TelegramThemeParser
  * message bubbles and text colors.
  */
 enum class AppTheme(val labelFa: String, val dark: Boolean) {
+    GLASS("شیشه‌ای مایع (تیره)", true),
     TELEGRAM_DARK("تیره تلگرام", true),
     ARCTIC_BLUE("آبی قطبی", true),
     BLACK("مشکی", true),
@@ -33,7 +34,7 @@ enum class AppTheme(val labelFa: String, val dark: Boolean) {
 
     companion object {
         fun fromName(name: String?): AppTheme =
-            entries.firstOrNull { it.name == name } ?: TELEGRAM_DARK
+            entries.firstOrNull { it.name == name } ?: GLASS
     }
 }
 
@@ -83,6 +84,18 @@ private val PALETTES: Map<AppTheme, Palette> = mapOf(
         ownBubble = Color(0xFF2B5278), otherBubble = Color(0xFF1C1C1E),
         dark = true
     ),
+    // "Liquid Glass" (iOS-style): always dark; translucent white surfaces
+    // float over the gradient-glow backdrop drawn by MainActivity.
+    AppTheme.GLASS to Palette(
+        bg = Color(0xB3070B16), surface = Color(0x14FFFFFF), surface2 = Color(0x26FFFFFF),
+        accent = Color(0xFF0A84FF), silver = Color(0xFFD1D1D6),
+        text = Color(0xFFFFFFFF), text2 = Color(0xA8FFFFFF),
+        ownBubble = Color(0xFF0A84FF), otherBubble = Color(0x1FFFFFFF),
+        header = Color(0x990B101E), chatBg = Color(0x66070B16),
+        ownText = Color.White, otherText = Color.White,
+        divider = Color(0x1FFFFFFF),
+        dark = true
+    ),
     // Telegram "Blue" (light)
     AppTheme.BLUE to Palette(
         bg = Color(0xFFFFFFFF), surface = Color(0xFFF1F1F1), surface2 = Color(0xFFE5E5E5),
@@ -103,7 +116,7 @@ private val PALETTES: Map<AppTheme, Palette> = mapOf(
 
 /** Built-in palette for [theme] ([AppTheme.CUSTOM] falls back to Telegram Dark). */
 fun paletteFor(theme: AppTheme): Palette =
-    PALETTES[theme] ?: PALETTES.getValue(AppTheme.TELEGRAM_DARK)
+    PALETTES[theme] ?: PALETTES.getValue(AppTheme.GLASS)
 
 /**
  * Maps a parsed Telegram theme file onto the app palette. Keys are the
@@ -169,15 +182,15 @@ fun TelegramThemeFile.toPalette(): Palette {
  * built-in presets and imported themes share one code path.
  */
 object XArtColors {
-    var Bg: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).bg
-    var Surface: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).surface
-    var Surface2: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).surface2
-    var Accent: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).accent
-    var Silver: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).silver
-    var Text: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).text
-    var Text2: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).text2
-    var OwnBubble: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).ownBubble
-    var OtherBubble: Color = PALETTES.getValue(AppTheme.TELEGRAM_DARK).otherBubble
+    var Bg: Color = PALETTES.getValue(AppTheme.GLASS).bg
+    var Surface: Color = PALETTES.getValue(AppTheme.GLASS).surface
+    var Surface2: Color = PALETTES.getValue(AppTheme.GLASS).surface2
+    var Accent: Color = PALETTES.getValue(AppTheme.GLASS).accent
+    var Silver: Color = PALETTES.getValue(AppTheme.GLASS).silver
+    var Text: Color = PALETTES.getValue(AppTheme.GLASS).text
+    var Text2: Color = PALETTES.getValue(AppTheme.GLASS).text2
+    var OwnBubble: Color = PALETTES.getValue(AppTheme.GLASS).ownBubble
+    var OtherBubble: Color = PALETTES.getValue(AppTheme.GLASS).otherBubble
     var Online: Color = Color(0xFF4CD964)
     var Danger: Color = Color(0xFFFF5C5C)
     var Header: Color = Bg
@@ -263,8 +276,8 @@ fun XArtTheme(theme: AppTheme, custom: Palette? = null, content: @Composable () 
         colorScheme = scheme,
         typography = typography,
         shapes = MaterialTheme.shapes.copy(
-            medium = RoundedCornerShape(16.dp),
-            large = RoundedCornerShape(20.dp)
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(26.dp)
         ),
         content = content
     )

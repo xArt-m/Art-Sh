@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,9 +30,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -88,6 +92,17 @@ fun ChatsScreen(
     var query by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Chat?>(null) }
     var confirmDelete by remember { mutableStateOf<Chat?>(null) }
+    var syncing by remember { mutableStateOf(false) }
+    fun syncNow() {
+        if (syncing) return
+        syncing = true
+        scope.launch {
+            try { app.container.messaging.syncAllAccounts() } finally { syncing = false }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (runCatching { app.container.messaging.needsSync() }.getOrDefault(false)) syncNow()
+    }
 
     val accounts by app.container.accountManager.observeAccounts()
         .collectAsState(initial = emptyList())
@@ -108,13 +123,19 @@ fun ChatsScreen(
         }
 
     Column(modifier = Modifier.fillMaxSize().background(XArtColors.Bg)) {
-        // ---- header search pill ----
+        // ---- header: glass search pill + refresh ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(XArtColors.Surface2.copy(alpha = 0.5f))
+                .background(XArtColors.Surface2.copy(alpha = 0.6f))
+                .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -140,13 +161,35 @@ fun ChatsScreen(
             }
         }
 
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(XArtColors.Surface2.copy(alpha = 0.6f))
+                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), CircleShape)
+                    .clickable { syncNow() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (syncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = XArtColors.Accent, strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(Icons.Filled.Refresh, contentDescription = "همگام‌سازی", tint = XArtColors.Text, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+
         // ---- folder tabs ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(XArtColors.Surface2.copy(alpha = 0.45f))
+                .background(XArtColors.Surface)
+                .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -202,7 +245,7 @@ fun ChatsScreen(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp, top = 4.dp)) {
                 items(chats, key = { it.id }) { chat ->
                     ChatRow(
                         chat = chat,
@@ -298,7 +341,7 @@ private fun FolderTab(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) XArtColors.Surface else Color.Transparent)
+            .background(if (selected) Color.White else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
@@ -306,7 +349,7 @@ private fun FolderTab(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = label,
-                color = if (selected) XArtColors.Text else XArtColors.Text2,
+                color = if (selected) Color(0xFF0B0F19) else XArtColors.Text2,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1
@@ -345,9 +388,12 @@ private fun ChatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(XArtColors.Surface)
+            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
@@ -371,7 +417,7 @@ private fun ChatRow(
                     text = chat.title,
                     color = XArtColors.Text,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

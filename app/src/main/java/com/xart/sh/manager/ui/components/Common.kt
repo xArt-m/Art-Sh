@@ -213,7 +213,7 @@ fun StatusDot(online: Boolean, modifier: Modifier = Modifier) {
 fun SectionTitle(text: String) {
     Text(
         text = text,
-        color = XArtColors.Accent,
+        color = XArtColors.Text2,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)

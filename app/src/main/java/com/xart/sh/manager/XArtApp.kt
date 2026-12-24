@@ -9,6 +9,10 @@ import com.xart.sh.manager.notifications.NotificationHelper
 import com.xart.sh.manager.notifications.SyncWorker
 import com.xart.sh.manager.security.SecureStore
 import com.xart.sh.manager.security.TwoStepVault
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Manual dependency container (kept dependency-light on purpose). */
 class AppContainer(context: Application) {
@@ -30,5 +34,10 @@ class XArtApp : Application() {
         container = AppContainer(this)
         container.notifications.ensureChannels()
         SyncWorker.schedule(this)
+        // Foreground sync: the inbox is fresh within seconds of opening
+        // the app (the periodic worker above is only a fallback).
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            runCatching { container.messaging.syncAllAccounts() }
+        }
     }
 }

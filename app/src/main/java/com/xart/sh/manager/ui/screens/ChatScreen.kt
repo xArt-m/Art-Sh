@@ -66,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -373,7 +374,8 @@ fun ChatScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(30.dp))
-                        .background(XArtColors.Surface.copy(alpha = 0.97f))
+                        .background(XArtColors.Surface)
+                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -408,7 +410,8 @@ fun ChatScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(30.dp))
-                            .background(XArtColors.Surface.copy(alpha = 0.97f))
+                            .background(XArtColors.Surface)
+                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
                             .padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -531,7 +534,8 @@ fun ChatScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(XArtColors.Surface.copy(alpha = 0.97f))
+                            .background(XArtColors.Surface)
+                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -945,12 +949,17 @@ private fun MessageBubble(
                 .combinedClickable(onClick = {}, onLongClick = onLongPress)
                 .clip(
                     RoundedCornerShape(
-                        topStart = 18.dp, topEnd = 18.dp,
-                        bottomStart = if (mine) 18.dp else 6.dp,
-                        bottomEnd = if (mine) 6.dp else 18.dp
+                        topStart = 22.dp, topEnd = 22.dp,
+                        bottomStart = if (mine) 22.dp else 7.dp,
+                        bottomEnd = if (mine) 7.dp else 22.dp
                     )
                 )
-                .background(if (mine) XArtColors.OwnBubble else XArtColors.OtherBubble)
+                .border(1.dp, XArtColors.Divider.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                .then(
+                    if (mine) Modifier.background(
+                        Brush.horizontalGradient(listOf(XArtColors.Accent, Color(0xFF64D2FF)))
+                    ) else Modifier.background(XArtColors.OtherBubble)
+                )
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Column {

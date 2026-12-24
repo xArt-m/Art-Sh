@@ -38,7 +38,10 @@ interface ShadService {
 
     suspend fun getUserInfo(): ShadUserInfo
 
-    suspend fun getChats(): List<ShadChatInfo>
+    /** Live connectivity check (discovery + one signed round-trip); returns elapsed ms. */
+    suspend fun pingServer(): Long
+
+    suspend fun getChats(onPage: suspend (List<ShadChatInfo>) -> Unit = {}): List<ShadChatInfo>
 
     suspend fun getMessages(chatGuid: String, limit: Int = 50): List<ShadMessageInfo>
 

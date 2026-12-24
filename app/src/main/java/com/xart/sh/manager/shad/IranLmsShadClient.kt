@@ -81,6 +81,7 @@ class IranLmsShadClient(
         for (url in transport.urlsInOrder()) {
             try {
                 val raw = transport.postTo(url, payloadJson, "text/plain")
+                transport.markGood(url)
                 val decoded = decode(raw, secret)
                 if (decoded.status == "OK" || decoded.status.isBlank()) {
                     // Method-level status lives INSIDE data (darkob reads
@@ -309,10 +310,18 @@ class IranLmsShadClient(
         )
     }
 
+    override suspend fun pingServer(): Long {
+        val t0 = System.nanoTime()
+        runCatching { withContext(Dispatchers.IO) { transport.discoverDataCenters() } }
+        getUserInfo()
+        return (System.nanoTime() - t0) / 1_000_000
+    }
+
     // ---------- chats & messages ----------
 
-    override suspend fun getChats(): List<ShadChatInfo> {
+    override suspend fun getChats(onPage: suspend (List<ShadChatInfo>) -> Unit): List<ShadChatInfo> {
         val out = ArrayList<ShadChatInfo>()
+        val seen = HashSet<String>()
         var startId = ""
         var guard = 0
         while (guard++ < 200) {
@@ -320,9 +329,13 @@ class IranLmsShadClient(
             else buildJsonObject { put("start_id", JsonPrimitive(startId)) }
             val res = call("getChats", input, auth, notAuthorized = false)
             val arr = res.arr("chats", "data", "items")
+            val page = ArrayList<ShadChatInfo>()
             for (el in arr) {
-                runCatching { el.jsonObject }.getOrNull()?.let { out += parseChat(it) }
+                val chat = runCatching { el.jsonObject }.getOrNull()?.let { parseChat(it) } ?: continue
+                if (chat.guid.isNotBlank() && !seen.add(chat.guid)) continue
+                page += chat; out += chat
             }
+            if (page.isNotEmpty()) onPage(page)
             if (out.size >= 2000) break
             val next = res.str("next_start_id")
             if (res.boolOrNull("has_continue") != true || next.isBlank() || next == startId) break
