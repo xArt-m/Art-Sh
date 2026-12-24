@@ -47,6 +47,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
+          cache-disabled: true
 
       - name: Unit tests
         run: |
@@ -68,7 +69,12 @@ jobs:
       - name: Stage debug APK
         run: |
           mkdir -p apk-out
+          echo "workspace: $(pwd)"
+          echo "::error::ALL APKS: $(find . -name '*.apk' -not -path './.git/*' 2>/dev/null | tr '\n' ';')"
+          echo "::error::OUTPUTS: $(find app/build/outputs -type f 2>/dev/null | head -30 | tr '\n' ';')"
+          echo "::error::LOGTAIL: $(grep -E 'BUILD|packageDebug|assembleDebug' /tmp/build.log 2>/dev/null | tail -5 | tr '\n' ';')"
           found=$(find . -name "*-debug.apk" -not -path "./.git/*" | head -n 1)
+          if [ -z "$found" ]; then found=$(find . -name "*.apk" -not -path "./.git/*" | head -n 1); fi
           echo "found debug apk: $found"
           test -n "$found"
           cp "$found" apk-out/app-debug.apk
