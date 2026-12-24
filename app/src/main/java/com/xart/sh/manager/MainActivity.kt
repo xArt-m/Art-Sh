@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -157,13 +160,21 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(XArtColors.Surface.copy(alpha = 0.94f))
+                        .shadow(
+                            elevation = 18.dp,
+                            shape = RoundedCornerShape(32.dp),
+                            ambientColor = Color.Black.copy(alpha = 0.45f),
+                            spotColor = Color.Black.copy(alpha = 0.45f)
+                        )
+                        .clip(RoundedCornerShape(32.dp))
+                        .background(XArtColors.Surface.copy(alpha = 0.97f))
+                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.4f), RoundedCornerShape(32.dp))
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
@@ -180,10 +191,10 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (selected) XArtColors.Accent.copy(alpha = 0.22f) else Color.Transparent)
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(if (selected) XArtColors.Accent else Color.Transparent)
                                 .clickable { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } }
-                                .padding(vertical = 7.dp),
+                                .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             if (tab == "accounts" && activeAccount != null) {
@@ -191,10 +202,10 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                     .trim().firstOrNull()?.uppercase() ?: "?"
                                 Box(
                                     modifier = Modifier.size(26.dp).clip(CircleShape)
-                                        .background(XArtColors.Accent),
+                                        .background(if (selected) Color.White else XArtColors.Accent),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(letter, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(letter, color = if (selected) XArtColors.Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 Icon(
@@ -204,14 +215,14 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                         else -> Icons.Filled.Settings
                                     },
                                     contentDescription = null,
-                                    tint = if (selected) XArtColors.Accent else XArtColors.Text2,
-                                    modifier = Modifier.size(26.dp)
+                                    tint = if (selected) Color.White else XArtColors.Text2,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 label,
-                                color = if (selected) XArtColors.Accent else XArtColors.Text2,
+                                color = if (selected) Color.White else XArtColors.Text2,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )

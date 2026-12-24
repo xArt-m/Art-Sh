@@ -12,6 +12,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import kotlin.math.min
@@ -50,7 +52,10 @@ class IranLmsShadClient(
 
     private class Decoded(val data: JsonObject, val status: String, val statusDet: String)
 
-    private fun call(method: String, input: JsonObject, secret: String, notAuthorized: Boolean): JsonObject {
+    private suspend fun call(method: String, input: JsonObject, secret: String, notAuthorized: Boolean): JsonObject =
+        withContext(Dispatchers.IO) { callBlocking(method, input, secret, notAuthorized) }
+
+    private fun callBlocking(method: String, input: JsonObject, secret: String, notAuthorized: Boolean): JsonObject {
         // NOTE: build manually — kotlinx omits default-valued fields
         // (encodeDefaults=false), which silently dropped `client` from the
         // encrypted body and made every server call INVALID_INPUT.
@@ -193,7 +198,7 @@ class IranLmsShadClient(
     // ---------- auth ----------
 
     override suspend fun sendCode(phone: String, publicKeyB64: String, tmpSession: String, passKey: String?): String {
-        runCatching { transport.discoverDataCenters() }
+        runCatching { withContext(Dispatchers.IO) { transport.discoverDataCenters() } }
         val input = buildJsonObject {
             put("phone_number", JsonPrimitive(normalizePhoneIntl(phone)))
             put("send_type", JsonPrimitive("SMS"))
@@ -487,7 +492,7 @@ class IranLmsShadClient(
                 "chunk-size" to len.toString(),
                 "Content-Type" to "application/octet-stream"
             )
-            val (respBytes, _) = transport.postBytes(uploadUrl, chunk, headers)
+            val (respBytes, _) = withContext(Dispatchers.IO) { transport.postBytes(uploadUrl, chunk, headers) }
             val respObj = runCatching { json.parseToJsonElement(respBytes.decodeToString()).jsonObject }.getOrNull()
                 ?: throw ShadException.Server("پاسخ نامفهوم سرور هنگام آپلود بخش $part")
             if (respObj.str("status_det") != "OK") {
@@ -532,7 +537,7 @@ class IranLmsShadClient(
     }
 
     override suspend fun downloadFile(file: ShadFileMeta): ByteArray {
-        val url = transport.storages()[file.dcId.toString()]
+        val url = withContext(Dispatchers.IO) { transport.storages() }[file.dcId.toString()]
             ?: throw ShadException.Unsupported("آدرس ذخیره‌سازی برای dc ${file.dcId} یافت نشد.")
         val out = ByteArrayOutputStream()
         val chunkSize = 1024 * 1024
@@ -549,7 +554,7 @@ class IranLmsShadClient(
                 "last-index" to end.toString(),
                 "Content-Type" to "text/plain"
             )
-            val (bytes, respHeaders) = transport.postBytes(url, ByteArray(0), headers)
+            val (bytes, respHeaders) = withContext(Dispatchers.IO) { transport.postBytes(url, ByteArray(0), headers) }
             if (bytes.isEmpty()) break
             out.write(bytes)
             start += bytes.size
