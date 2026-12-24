@@ -105,10 +105,10 @@ fun ContactProfileScreen(chatId: String, onBack: () -> Unit, onOpenChat: (String
             ProfileRow("نام کاربری", chat?.contactUsername?.ifBlank { "—" } ?: "—")
             ProfileRow(
                 "حساب متصل",
-                account?.displayName?.ifBlank { account.phone } ?: "—"
+                account?.displayName?.ifBlank { account?.phone ?: "" } ?: "—"
             )
-            if (account != null) {
-                ProfileRow("شماره حساب متصل", DigitNormalizer.normalizePhone(account.phone))
+            account?.let { acc ->
+                ProfileRow("شماره حساب متصل", DigitNormalizer.normalizePhone(acc.phone))
             }
 
             Spacer(Modifier.height(24.dp))
