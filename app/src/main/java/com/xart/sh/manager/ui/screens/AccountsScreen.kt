@@ -198,8 +198,10 @@ private fun AccountRow(
 }
 
 /**
- * Add-account flow: phone -> SMS code -> (optional two-step) -> session.
- * Phone input accepts Persian/Arabic digits and normalizes them.
+ * Add-account flow: phone -> (passkey if the account demands it) -> SMS code
+ * -> session. 2FA passkey is sent inside sendCode (server status
+ * SendPassKey), exactly like the web client; a saved vault credential is
+ * only filled in after an explicit tap by the operator.
  */
 @Composable
 fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String) -> Unit) {
@@ -210,8 +212,17 @@ fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String)
     var twoStep by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<AccountManager.PendingLogin?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var needTwoStep by remember { mutableStateOf(false) }
-    var savedCredLabel by remember { mutableStateOf<String?>(null) }
+    var needPassKey by remember { mutableStateOf(false) }
+    var passKeyHint by remember { mutableStateOf("") }
+    var savedCred by remember { mutableStateOf<com.xart.sh.manager.data.TwoStepCredential?>(null) }
+
+    fun refreshSavedCred() {
+        scope.launch {
+            savedCred = app.container.accountManager.savedTwoStepFor(
+                DigitNormalizer.normalizePhone(phone)
+            )
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -226,6 +237,36 @@ fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String)
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (needPassKey && pending == null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = twoStep,
+                        onValueChange = { twoStep = it },
+                        label = { Text("رمز تأیید دومرحله‌ای") },
+                        enabled = !busy,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (passKeyHint.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "راهنما: $passKeyHint",
+                            color = XArtColors.Text2,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (savedCred != null) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val cred = savedCred ?: return@launch
+                                    app.container.accountManager.readTwoStep(cred)?.let { twoStep = it }
+                                }
+                            },
+                            enabled = !busy
+                        ) { Text("استفاده از رمز ذخیره‌شده «${savedCred?.label}»") }
+                    }
+                }
                 if (pending != null) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -236,24 +277,6 @@ fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String)
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (needTwoStep) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = twoStep,
-                            onValueChange = { twoStep = it },
-                            label = { Text("رمز تأیید دومرحله‌ای") },
-                            enabled = !busy,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (savedCredLabel != null) {
-                            Text(
-                                "رمز ذخیره‌شده «$savedCredLabel» برای این حساب موجود است؛ با تأیید شما استفاده می‌شود.",
-                                color = XArtColors.Text2,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
                 }
                 if (busy) {
                     Spacer(Modifier.height(10.dp))
@@ -269,14 +292,23 @@ fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String)
                     onClick = {
                         busy = true
                         scope.launch {
-                            when (val res = app.container.accountManager.requestCode(phone)) {
+                            val pass = if (needPassKey) twoStep.ifBlank { null } else null
+                            when (val res = app.container.accountManager.requestCode(phone, pass)) {
                                 is AppResult.Ok -> {
                                     pending = res.value
-                                    // Offer saved 2FA for this phone (explicit confirmation required).
-                                    val cred = app.container.accountManager.savedTwoStepFor(res.value.phone)
-                                    if (cred != null) savedCredLabel = cred.label
+                                    needPassKey = false
+                                    passKeyHint = ""
                                 }
-                                is AppResult.Err -> onError(res.message)
+                                is AppResult.Err -> {
+                                    if (res.message.startsWith("TWO_STEP_REQUIRED")) {
+                                        needPassKey = true
+                                        passKeyHint = res.message.substringAfter("|", "")
+                                        refreshSavedCred()
+                                        onError("این حساب رمز تأیید دومرحله‌ای می‌خواهد؛ رمز را وارد کنید و دوباره «دریافت کد تأیید» را بزنید.")
+                                    } else {
+                                        onError(res.message)
+                                    }
+                                }
                             }
                             busy = false
                         }
@@ -289,26 +321,15 @@ fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String)
                         busy = true
                         scope.launch {
                             val p = pending!!
-                            // If 2FA is needed and a saved credential exists, ask via the
-                            // two-step field: operator must confirm by tapping verify.
-                            // We only auto-read the vault when the operator typed nothing
-                            // AND explicitly enabled the offer — here we require typing
-                            // or a second tap. Simplest safe path: use typed value, or
-                            // if empty and a saved credential matches, read it now that
-                            // the operator pressed "ورود" (explicit authorization).
-                            var password: String? = twoStep.ifBlank { null }
-                            if (password == null && needTwoStep) {
-                                val cred = app.container.accountManager.savedTwoStepFor(p.phone)
-                                if (cred != null) {
-                                    password = app.container.accountManager.readTwoStep(cred)
-                                }
-                            }
-                            when (val res = app.container.accountManager.verifyCode(p, code, password)) {
+                            when (val res = app.container.accountManager.verifyCode(p, code)) {
                                 is AppResult.Ok -> onDone()
                                 is AppResult.Err -> {
-                                    if (res.message == "TWO_STEP_REQUIRED") {
-                                        needTwoStep = true
-                                        onError("این حساب تأیید دومرحله‌ای می‌خواهد.")
+                                    if (res.message.startsWith("TWO_STEP_REQUIRED")) {
+                                        pending = null
+                                        needPassKey = true
+                                        passKeyHint = res.message.substringAfter("|", "")
+                                        refreshSavedCred()
+                                        onError("این حساب رمز تأیید دومرحله‌ای می‌خواهد؛ از ابتدا رمز را وارد کنید و کد را دوباره بگیرید.")
                                     } else {
                                         onError(res.message)
                                     }

@@ -122,6 +122,18 @@ class MessagingRepository(
                 )
             )
         }
+        val newest = messages.maxByOrNull { it.timestamp }
+        if (newest != null && newest.timestamp > 0) {
+            val chat = db.chatDao().byId(chatId)
+            if (chat != null && newest.timestamp >= chat.lastMessageAt) {
+                db.chatDao().upsert(
+                    chat.copy(
+                        lastMessage = newest.text.ifBlank { chat.lastMessage },
+                        lastMessageAt = newest.timestamp
+                    )
+                )
+            }
+        }
     }
 
     // ---------- operations (always via the owning account) ----------

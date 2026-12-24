@@ -2,26 +2,27 @@ package com.xart.sh.manager.shad
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * HTTP transport for the Shad (IranLMS) API.
  *
- * Base URLs are discovered with `getDCs` and rotated on failure.
- * Known public endpoints (unofficial, may change without notice):
- *  - https://shadmessenger2.iranlms.ir
- *  - https://shgetdcmess.iranlms.ir
- *
- * The operator can override the base URL in Settings (advanced) if Shad
- * rotates infrastructure. No endpoint is invented: every request goes to
- * one of these bases with the documented envelope.
+ * Discovery: plain (unencrypted) getDCs call returns the live API URL pool
+ * and storage hosts; hardcoded fallbacks from the same live response are
+ * used until discovery succeeds. Envelope calls fail over across the pool.
+ * Download/upload chunk calls go to per-DC storage hosts.
  */
 class ShadTransport(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -30,49 +31,106 @@ class ShadTransport(
         .build(),
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true }
 ) {
-    @Volatile var baseUrl: String = DEFAULT_BASE
-        set(value) { field = value.trimEnd('/') }
+    @Volatile var apiUrls: List<String> = DEFAULT_API_URLS
+    @Volatile private var storageUrls: Map<String, String> = emptyMap()
+    private val index = AtomicInteger(0)
 
-    /** POST a raw JSON envelope; returns the raw response body. */
-    fun postEnvelope(envelope: ShadEnvelope): String {
-        val body = json.encodeToString(ShadEnvelope.serializer(), envelope)
-        val req = Request.Builder()
-            .url(baseUrl)
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .header("User-Agent", USER_AGENT)
-            .build()
-        try {
-            client.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    throw ShadException.Server("HTTP ${resp.code} from Shad server: ${text.take(200)}")
-                }
-                return text
-            }
-        } catch (e: ShadException) {
-            throw e
-        } catch (e: Exception) {
-            throw ShadException.Network("Cannot reach Shad server ($baseUrl): ${e.message}")
-        }
+    fun urlsInOrder(): List<String> {
+        val urls = apiUrls.ifEmpty { DEFAULT_API_URLS }
+        val start = Math.floorMod(index.get(), urls.size)
+        return (0 until urls.size).map { urls[(start + it) % urls.size] }
     }
 
-    /** Discover data-centers; rotates [baseUrl] to the first healthy DC. */
+    fun rotate() { index.incrementAndGet() }
+
+    fun storages(): Map<String, String> {
+        if (storageUrls.isEmpty()) discoverDataCenters()
+        return storageUrls
+    }
+
+    /** Plain getDCs discovery (api_version 4, no encryption). */
     fun discoverDataCenters(): List<String> {
-        val envelope = ShadEnvelope(api_version = "6", auth = "", data_enc = "", sign = "")
         return try {
-            val raw = postEnvelope(envelope)
-            val obj = json.parseToJsonElement(raw).jsonObject
-            val dcs = obj["dcs"]?.jsonObject
-            dcs?.entries?.mapNotNull { it.value.jsonObject["url"]?.jsonPrimitive?.contentOrNull }
-                ?.filter { it.isNotBlank() } ?: emptyList()
+            val payload = buildJsonObject {
+                put("api_version", JsonPrimitive("4"))
+                put("method", JsonPrimitive("getDCs"))
+                put("data", JsonObject(emptyMap()))
+                put("client", ShadClientInfo)
+            }
+            val raw = postTo(DC_URL, json.encodeToString(JsonObject.serializer(), payload), "application/json")
+            val root = json.parseToJsonElement(raw).jsonObject
+            val data = root["data"]?.jsonObject ?: root
+            val urls = data["default_api_urls"]?.let { el ->
+                runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.content } }.getOrNull()
+            } ?: emptyList()
+            val storages = data["storages"]?.jsonObject?.entries?.mapNotNull { (k, v) ->
+                (v as? JsonPrimitive)?.content?.let { k to it }
+            }?.toMap() ?: emptyMap()
+            if (urls.isNotEmpty()) apiUrls = urls
+            if (storages.isNotEmpty()) storageUrls = storages
+            urls
         } catch (_: Exception) {
             emptyList()
         }
     }
 
+    /** POST a JSON body; throws [ShadException.Network]/[ShadException.Server]. */
+    fun postTo(url: String, bodyJson: String, contentType: String): String {
+        val req = Request.Builder()
+            .url(url)
+            .post(bodyJson.toRequestBody(contentType.toMediaType()))
+            .header("Origin", ORIGIN)
+            .header("Referer", ORIGIN + "/")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (resp.code >= 500) throw ShadException.Server("HTTP ${resp.code}", "HTTP_5XX")
+                if (!resp.isSuccessful) throw ShadException.Server("HTTP ${resp.code}: ${text.take(160)}", "HTTP_${resp.code}")
+                text
+            }
+        } catch (e: ShadException) {
+            throw e
+        } catch (e: Exception) {
+            throw ShadException.Network("Cannot reach Shad server: ${e.message}")
+        }
+    }
+
+    /** POST raw bytes (file chunks); returns body bytes + response headers. */
+    fun postBytes(url: String, body: ByteArray, headers: Map<String, String>): Pair<ByteArray, Map<String, String>> {
+        val contentType = headers["Content-Type"] ?: "application/octet-stream"
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody(contentType.toMediaType()))
+            .header("User-Agent", USER_AGENT)
+        headers.forEach { (k, v) -> if (!k.equals("Content-Type", true)) reqBuilder.header(k, v) }
+        val req = reqBuilder.build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val bytes = resp.body?.bytes() ?: ByteArray(0)
+                val hdrs = resp.headers.toMap().mapKeys { it.key.lowercase() }
+                if (resp.code >= 500) throw ShadException.Server("HTTP ${resp.code}", "HTTP_5XX")
+                if (!resp.isSuccessful) throw ShadException.Server("HTTP ${resp.code}", "HTTP_${resp.code}")
+                bytes to hdrs
+            }
+        } catch (e: ShadException) {
+            throw e
+        } catch (e: Exception) {
+            throw ShadException.Network("File transfer failed: ${e.message}")
+        }
+    }
+
     companion object {
-        const val DEFAULT_BASE = "https://shadmessenger2.iranlms.ir"
-        const val FALLBACK_BASE = "https://shgetdcmess.iranlms.ir"
-        const val USER_AGENT = "xArt-Sh/1.05 (Android; IranLMS API v6)"
+        const val DC_URL = "https://shgetdcmess.iranlms.ir"
+        const val ORIGIN = "https://web.shad.ir"
+        const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        /** Fallbacks from a live getDCs response; refreshed on discovery. */
+        val DEFAULT_API_URLS = listOf(
+            "https://shadmessenger125.iranlms.ir",
+            "https://shadmessenger180.iranlms.ir",
+            "https://shadmessenger152.iranlms.ir"
+        )
     }
 }

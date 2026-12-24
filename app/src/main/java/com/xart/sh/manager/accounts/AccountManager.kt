@@ -60,18 +60,22 @@ class AccountManager(
         val phone: String,
         val phoneCodeHash: String,
         val publicKeyB64: String,
-        val privateKeyB64: String
+        val privateKeyB64: String,
+        val tmpSession: String
     )
 
     /** Step 1: request SMS code. Returns a pending login to complete later. */
-    suspend fun requestCode(rawPhone: String): AppResult<PendingLogin> {
+    suspend fun requestCode(rawPhone: String, passKey: String? = null): AppResult<PendingLogin> {
         val phone = DigitNormalizer.normalizePhone(rawPhone)
-        if (phone.length < 10) return AppResult.Err("شماره تلفن معتبر نیست.")
+        if (phone.filter { it.isDigit() }.length < 10) return AppResult.Err("شماره تلفن معتبر نیست.")
         return try {
             val (pub, priv) = ShadCrypto.generateKeyPair()
+            val tmp = ShadCrypto.newTmpSession()
             val client = IranLmsShadClient()
-            val hash = client.sendCode(phone)
-            AppResult.Ok(PendingLogin(phone, hash, pub, priv))
+            val hash = client.sendCode(phone, pub, tmp, passKey)
+            AppResult.Ok(PendingLogin(phone, hash, pub, priv, tmp))
+        } catch (e: ShadException.TwoStepRequired) {
+            AppResult.Err("TWO_STEP_REQUIRED|" + e.hint)
         } catch (e: ShadException) {
             AppResult.Err(e.message ?: "خطا در ارسال کد")
         }
@@ -80,13 +84,11 @@ class AccountManager(
     /**
      * Step 2: verify code (+ optional two-step password). On success the
      * session is stored encrypted and the account joins the unified inbox.
-     * If the account needs 2FA and no password was given, the saved vault
-     * credential for THIS phone is offered — never applied silently.
+     * 2FA (passkey) is handled at the sendCode step — see requestCode.
      */
     suspend fun verifyCode(
         pending: PendingLogin,
-        rawCode: String,
-        twoStepPassword: String? = null
+        rawCode: String
     ): AppResult<ShadAccount> {
         val code = DigitNormalizer.normalize(rawCode).filter { it.isDigit() }
         return try {
@@ -97,7 +99,7 @@ class AccountManager(
                 phoneCodeHash = pending.phoneCodeHash,
                 publicKeyB64 = pending.publicKeyB64,
                 privateKeyB64 = pending.privateKeyB64,
-                twoStepPassword = twoStepPassword
+                tmpSession = pending.tmpSession
             )
             runCatching { client.registerDevice() }
 
@@ -121,7 +123,7 @@ class AccountManager(
             db.accountDao().upsert(account)
             AppResult.Ok(account)
         } catch (e: ShadException.TwoStepRequired) {
-            AppResult.Err("TWO_STEP_REQUIRED")
+            AppResult.Err("TWO_STEP_REQUIRED|" + e.hint)
         } catch (e: ShadException) {
             AppResult.Err(e.message ?: "خطا در ورود")
         }

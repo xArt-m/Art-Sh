@@ -5,7 +5,11 @@ package com.xart.sh.manager.shad
 sealed class ShadException(message: String, val code: String? = null) : Exception(message) {
     class Network(msg: String) : ShadException(msg, "NETWORK")
     class Auth(msg: String, code: String? = null) : ShadException(msg, code ?: "AUTH")
-    class TwoStepRequired : ShadException("This account requires two-step verification.", "TWO_STEP")
+    class TwoStepRequired(val hint: String = "") : ShadException(
+        if (hint.isBlank()) "This account requires two-step verification (passkey)."
+        else "This account requires two-step verification. Hint: $hint",
+        "TWO_STEP"
+    )
     class RateLimited(msg: String) : ShadException(msg, "RATE_LIMIT")
     class Server(msg: String, code: String? = null) : ShadException(msg, code ?: "SERVER")
     class Unsupported(msg: String) : ShadException(msg, "UNSUPPORTED")

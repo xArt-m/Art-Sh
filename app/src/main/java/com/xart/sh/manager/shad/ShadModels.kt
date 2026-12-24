@@ -1,30 +1,50 @@
 package com.xart.sh.manager.shad
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
- * Wire models for the Shad (IranLMS) API v6.
+ * Wire models for the Shad (IranLMS API v6).
  *
- * The protocol is unofficial/undocumented (see API_DOCUMENTATION.md):
- * every operation is a POST with an envelope
- *   { "api_version": "6", "auth": "...", "data_enc": "...", "sign": "..." }
- * where data_enc is AES-256-CBC(JSON {method, input, client}) and sign is
- * an RSA-SHA256 signature. Field names below follow the public clients
- * (MAXRubika Shad docs, Esi098/Shad-api, shad-serializer-laravel).
+ * Every operation is a POST with an envelope:
+ *   { "api_version":"6", "auth": obfuscated(token) | "tmp_session": tmp,
+ *     "data_enc": AES-256-CBC(passphrase(secret), IV=0) of {method,input,client},
+ *     "sign": base64(RSA-SHA256(data_enc)) }        // authorized calls only
+ * Responses are {status, status_det, data} possibly with a top-level
+ * data_enc that decrypts (same secret) to that same shape.
+ *
+ * Field shapes verified against the live service by the public clients
+ * Esi098/Shad-api and aioshad (extracted from the web bundle 4.4.26).
  */
+
+/** The `client` object embedded in every encrypted payload (web client). */
+val ShadClientInfo: JsonObject = buildJsonObject {
+    put("app_name", JsonPrimitive("Main"))
+    put("app_version", JsonPrimitive("4.4.26"))
+    put("platform", JsonPrimitive("Web"))
+    put("package", JsonPrimitive("web.shad.ir"))
+    put("lang_code", JsonPrimitive("fa"))
+}
+
+const val SHAD_APP_VERSION = "4.4.26"
+
 @Serializable
 data class ShadEnvelope(
     val api_version: String = "6",
-    val auth: String = "",
+    val auth: String? = null,
+    val tmp_session: String? = null,
     val data_enc: String = "",
-    val sign: String = ""
+    val sign: String? = null
 )
 
 @Serializable
 data class ShadRequestBody(
     val method: String,
-    val input: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
-    val client: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())
+    val input: JsonObject = JsonObject(emptyMap()),
+    val client: JsonObject = ShadClientInfo
 )
 
 data class ShadUserInfo(
@@ -62,7 +82,9 @@ data class ShadMessageInfo(
     val fileId: String = "",
     val fileName: String = "",
     val mimeType: String = "",
-    val fileSize: Long = 0L
+    val fileSize: Long = 0L,
+    val dcId: Int = 0,
+    val accessHash: String = ""
 )
 
 data class ShadFileMeta(
