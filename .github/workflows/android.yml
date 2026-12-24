@@ -10,6 +10,10 @@ on:
         description: "Publish debug APK as a GitHub Release asset (direct download link)"
         type: boolean
         default: false
+      probe_shad:
+        description: "Probe live Shad servers + scan web bundle (diagnostics only)"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -23,6 +27,12 @@ jobs:
       HAS_RELEASE_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Probe live Shad servers (diagnostics)
+        if: ${{ inputs.probe_shad }}
+        run: |
+          python3 -m pip install cryptography
+          python3 tools/shad_probe.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
