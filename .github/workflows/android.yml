@@ -51,20 +51,23 @@ jobs:
 
       - name: Unit tests
         run: |
+          set -o pipefail
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log || \
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Build debug APK
         run: |
+          set -o pipefail
           gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log || \
           gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Surface build errors as annotations
         if: failure()
         run: |
-          echo "===== FIRST ERRORS ====="
-          grep -E "^e: |error:|FAILED|FAILURE|AssertionError" /tmp/build.log | head -80 || true
-          grep -E "^e: |error:|AssertionError" /tmp/build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -E "^e: |error:" /tmp/build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
+          sed -n '/What went wrong/,/^$/p' /tmp/build.log | head -50 | while IFS= read -r l; do echo "::error::GRADLE: $l"; done || true
+          grep -E "FAILED|AssertionError|expected|Caused by" /tmp/build.log | head -30 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+          tail -25 /tmp/build.log | while IFS= read -r l; do echo "::error::TAIL: $l"; done || true
 
       - name: Stage debug APK
         run: |
