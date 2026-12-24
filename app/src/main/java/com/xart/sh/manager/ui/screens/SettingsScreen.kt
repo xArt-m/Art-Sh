@@ -1,5 +1,7 @@
 package com.xart.sh.manager.ui.screens
 
+import com.xart.sh.manager.ui.components.LocalApp
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns

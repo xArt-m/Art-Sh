@@ -2,6 +2,8 @@
 
 package com.xart.sh.manager.ui.screens
 
+import com.xart.sh.manager.ui.components.LocalApp
+
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri

@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
     timeout-minutes: 60
     env:
       # secrets context is not allowed in step `if:` expressions, so map the
@@ -34,6 +35,7 @@ jobs:
           python3 -m pip install cryptography
           python3 tools/shad_probe.py 2>&1 | tee probe-output.txt
           cat probe-output.txt >> "$GITHUB_STEP_SUMMARY"
+          GH_TOKEN="${{ github.token }}" gh issue create --title "Shad probe diagnostics" --body-file probe-output.txt || true
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.probe_shad && always() }}
         continue-on-error: true
