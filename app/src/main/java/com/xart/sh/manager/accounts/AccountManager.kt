@@ -102,6 +102,9 @@ class AccountManager(
                 tmpSession = pending.tmpSession
             )
             runCatching { client.registerDevice() }
+            // Now registered: fetch the real profile for display (best-effort).
+            val profiledUser = runCatching { client.getUserInfo() }.getOrNull()
+            val effectiveUser = if (profiledUser != null && profiledUser.userGuid.isNotBlank()) profiledUser else result.user
 
             val id = UUID.randomUUID().toString()
             val authRef = "auth:$id"
@@ -111,10 +114,10 @@ class AccountManager(
 
             val existing = db.accountDao().byPhone(pending.phone)
             val account = (existing ?: ShadAccount(id = id, phone = pending.phone)).copy(
-                displayName = result.user.displayName,
-                username = result.user.username,
-                userGuid = result.user.userGuid,
-                avatarUrl = result.user.avatarUrl,
+                displayName = effectiveUser.displayName,
+                username = effectiveUser.username,
+                userGuid = effectiveUser.userGuid,
+                avatarUrl = effectiveUser.avatarUrl,
                 status = AccountStatus.CONNECTED,
                 authRef = authRef,
                 privateKeyRef = privRef,

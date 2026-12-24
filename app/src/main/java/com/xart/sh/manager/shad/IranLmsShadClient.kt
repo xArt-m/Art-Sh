@@ -51,10 +51,14 @@ class IranLmsShadClient(
     private class Decoded(val data: JsonObject, val status: String, val statusDet: String)
 
     private fun call(method: String, input: JsonObject, secret: String, notAuthorized: Boolean): JsonObject {
-        val bodyJson = json.encodeToString(
-            ShadRequestBody.serializer(),
-            ShadRequestBody(method = method, input = input)
-        )
+        // NOTE: build manually — kotlinx omits default-valued fields
+        // (encodeDefaults=false), which silently dropped `client` from the
+        // encrypted body and made every server call INVALID_INPUT.
+        val bodyJson = buildJsonObject {
+            put("method", JsonPrimitive(method))
+            put("input", input)
+            put("client", ShadClientInfo)
+        }.toString()
         val dataEnc = ShadCrypto.encryptData(bodyJson, secret)
         val payload = buildJsonObject {
             put("api_version", JsonPrimitive("6"))
@@ -180,7 +184,7 @@ class IranLmsShadClient(
     private fun normalizePhoneIntl(phone: String): String {
         val digits = phone.filter { it.isDigit() }
         return when {
-            digits.startsWith("0098") -> digits.substring(4)
+            digits.startsWith("0098") -> "98" + digits.substring(4)
             digits.startsWith("0") -> "98" + digits.substring(1)
             else -> digits
         }
@@ -222,7 +226,10 @@ class IranLmsShadClient(
         val token = ShadCrypto.decryptAuthToken(encAuth, privateKeyB64)
         auth = token
         this.privateKeyB64 = privateKeyB64
-        val user = getUserInfo()
+        // Profile fetch is best-effort here: the server may require
+        // registerDevice first, and that must not abort a valid login.
+        // AccountManager refetches after registration.
+        val user = runCatching { getUserInfo() }.getOrNull() ?: ShadUserInfo(userGuid = "")
         if (user.userGuid.isNotBlank()) cachedMeGuid = user.userGuid
         return ShadLoginResult(auth = token, user = user)
     }
