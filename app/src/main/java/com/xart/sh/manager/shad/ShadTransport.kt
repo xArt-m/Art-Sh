@@ -48,8 +48,74 @@ class ShadTransport(
         return storageUrls
     }
 
-    /** Plain getDCs discovery (api_version 4, no encryption). */
+    /** GET a URL with the web-client headers; throws on failure. */
+    fun getTo(url: String): String {
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("Origin", ORIGIN)
+            .header("Referer", ORIGIN + "/")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw ShadException.Server("HTTP ${resp.code}", "HTTP_${resp.code}")
+                text
+            }
+        } catch (e: ShadException) {
+            throw e
+        } catch (e: Exception) {
+            throw ShadException.Network("Cannot reach Shad DC server: ${e.message}")
+        }
+    }
+
+    private fun parseStorages(data: JsonObject) {
+        val stor = (data["storages"] ?: data["storage"])?.let {
+            runCatching { it.jsonObject }.getOrNull()
+        } ?: return
+        val m = stor.entries.mapNotNull { (k, v) ->
+            (v as? JsonPrimitive)?.content?.let { k to it }
+        }.toMap()
+        if (m.isNotEmpty()) storageUrls = m
+    }
+
+    /**
+     * DC discovery. Primary path mirrors darkob: a plain GET on the DC
+     * service returns {data:{API:{code:endpoint}, default_api, default_apis}}.
+     * Falls back to the Esi098-style POST getDCs (default_api_urls).
+     */
     fun discoverDataCenters(): List<String> {
+        // 1) GET discovery (darkob parity)
+        try {
+            val raw = getTo(DC_URL)
+            val root = json.parseToJsonElement(raw).jsonObject
+            val data = root["data"]?.jsonObject ?: root
+            parseStorages(data)
+            val apiMap = data["API"]?.let { runCatching { it.jsonObject }.getOrNull() }
+            if (apiMap != null && apiMap.isNotEmpty()) {
+                val ordered = LinkedHashSet<String>()
+                fun addCode(code: String?) {
+                    val ep = code?.let { (apiMap[it] as? JsonPrimitive)?.content }
+                    if (!ep.isNullOrBlank()) ordered += ep.trimEnd('/')
+                }
+                addCode((data["default_api"] as? JsonPrimitive)?.content)
+                (data["default_apis"] as? kotlinx.serialization.json.JsonArray)?.forEach { el ->
+                    addCode((el as? JsonPrimitive)?.content)
+                }
+                apiMap.values.forEach { el ->
+                    (el as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { ordered += it.trimEnd('/') }
+                }
+                val urls = ordered.toList()
+                if (urls.isNotEmpty()) {
+                    apiUrls = urls
+                    return urls
+                }
+            }
+        } catch (_: Exception) {
+            // fall through to POST discovery
+        }
+        // 2) POST getDCs (api_version 4, no encryption)
         return try {
             val payload = buildJsonObject {
                 put("api_version", JsonPrimitive("4"))
@@ -60,14 +126,11 @@ class ShadTransport(
             val raw = postTo(DC_URL, json.encodeToString(JsonObject.serializer(), payload), "application/json")
             val root = json.parseToJsonElement(raw).jsonObject
             val data = root["data"]?.jsonObject ?: root
+            parseStorages(data)
             val urls = data["default_api_urls"]?.let { el ->
                 runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.content } }.getOrNull()
             } ?: emptyList()
-            val storages = data["storages"]?.jsonObject?.entries?.mapNotNull { (k, v) ->
-                (v as? JsonPrimitive)?.content?.let { k to it }
-            }?.toMap() ?: emptyMap()
             if (urls.isNotEmpty()) apiUrls = urls
-            if (storages.isNotEmpty()) storageUrls = storages
             urls
         } catch (_: Exception) {
             emptyList()

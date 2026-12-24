@@ -69,7 +69,9 @@ class AccountManager(
         val phone = DigitNormalizer.normalizePhone(rawPhone)
         if (phone.filter { it.isDigit() }.length < 10) return AppResult.Err("شماره تلفن معتبر نیست.")
         return try {
-            val (pub, priv) = ShadCrypto.generateKeyPair()
+            val (pub, priv) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ShadCrypto.generateKeyPair()
+            }
             val tmp = ShadCrypto.newTmpSession()
             val client = IranLmsShadClient()
             val hash = client.sendCode(phone, pub, tmp, passKey)

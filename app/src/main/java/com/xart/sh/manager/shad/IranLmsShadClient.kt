@@ -11,6 +11,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,7 +82,21 @@ class IranLmsShadClient(
             try {
                 val raw = transport.postTo(url, payloadJson, "text/plain")
                 val decoded = decode(raw, secret)
-                if (decoded.status == "OK" || decoded.status.isBlank()) return decoded.data
+                if (decoded.status == "OK" || decoded.status.isBlank()) {
+                    // Method-level status lives INSIDE data (darkob reads
+                    // result.status): sendCode answers SendPassKey /
+                    // InvalidPassKey there while the envelope stays OK.
+                    when (decoded.data.strOrNull("status")) {
+                        "SendPassKey" -> throw ShadException.TwoStepRequired(
+                            decoded.data.strOrNull("hint_pass_key") ?: ""
+                        )
+                        "InvalidPassKey" -> throw ShadException.TwoStepRequired(
+                            decoded.data.strOrNull("hint_pass_key")?.ifBlank { null }
+                                ?: "رمز واردشده نادرست است؛ دوباره تلاش کنید."
+                        )
+                    }
+                    return decoded.data
+                }
                 throw mappedError(decoded, method)
             } catch (e: ShadException) {
                 if (e.code == "NETWORK" || e.code == "HTTP_5XX") {
@@ -96,7 +111,11 @@ class IranLmsShadClient(
         throw ShadException.Network("همه سرورهای شاد ناموفق بودند: ${lastError?.message ?: ""}")
     }
 
-    private fun decode(raw: String, secret: String): Decoded {
+    private fun sanitizeJson(s: String): String =
+        s.replace(Regex("\"(time|size)\":,"), "\"$1\":0,")
+
+    private fun decode(rawIn: String, secret: String): Decoded {
+        val raw = sanitizeJson(rawIn)
         val outer = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
             ?: throw ShadException.Server("پاسخ نامفهوم سرور: ${raw.take(160)}")
         var status = outer.strOrNull("status") ?: ""
@@ -113,7 +132,7 @@ class IranLmsShadClient(
         if (!enc.isNullOrBlank()) {
             val plain = runCatching { ShadCrypto.decryptData(enc, secret) }
                 .getOrElse { throw ShadException.Crypto("رمزگشایی پاسخ سرور ناموفق: ${it.message}") }
-            val inner = runCatching { json.parseToJsonElement(plain).jsonObject }.getOrNull()
+            val inner = runCatching { json.parseToJsonElement(sanitizeJson(plain)).jsonObject }.getOrNull()
                 ?: throw ShadException.Server("پاسخ رمزگشایی‌شده نامفهوم است.")
             if (inner.strOrNull("status") != null) status = inner.strOrNull("status")!!
             if (inner.strOrNull("status_det") != null) det = inner.strOrNull("status_det")!!
@@ -125,7 +144,13 @@ class IranLmsShadClient(
 
     private fun mappedError(d: Decoded, method: String): ShadException {
         val hint = d.data.strOrNull("hint_pass_key") ?: ""
-        val combined = "${d.status} ${d.statusDet}"
+        val dataStatus = d.data.strOrNull("status") ?: ""
+        if (dataStatus == "SendPassKey" || dataStatus == "InvalidPassKey") {
+            return ShadException.TwoStepRequired(
+                hint.ifBlank { if (dataStatus == "InvalidPassKey") "رمز واردشده نادرست است؛ دوباره تلاش کنید." else "" }
+            )
+        }
+        val combined = "${d.status} ${d.statusDet} $dataStatus"
         val msg = d.statusDet.ifBlank { d.status }.ifBlank { "خطای سرور شاد" }
         return when {
             method == "sendCode" && d.status == "SendPassKey" -> ShadException.TwoStepRequired(hint)
@@ -199,11 +224,13 @@ class IranLmsShadClient(
 
     override suspend fun sendCode(phone: String, publicKeyB64: String, tmpSession: String, passKey: String?): String {
         runCatching { withContext(Dispatchers.IO) { transport.discoverDataCenters() } }
+        // darkob parity (proven live): sendCode carries NO public_key (the
+        // keypair is generated later for signIn) and always includes
+        // pass_key (null on the first attempt, the password on retry).
         val input = buildJsonObject {
             put("phone_number", JsonPrimitive(normalizePhoneIntl(phone)))
+            put("pass_key", if (passKey.isNullOrBlank()) JsonNull else JsonPrimitive(passKey))
             put("send_type", JsonPrimitive("SMS"))
-            put("public_key", JsonPrimitive(publicKeyB64))
-            if (!passKey.isNullOrBlank()) put("pass_key", JsonPrimitive(passKey))
         }
         val res = call("sendCode", input, tmpSession, notAuthorized = true)
         val hash = res.str("phone_code_hash", "phoneCodeHash", "hash")
@@ -231,10 +258,22 @@ class IranLmsShadClient(
         val token = ShadCrypto.decryptAuthToken(encAuth, privateKeyB64)
         auth = token
         this.privateKeyB64 = privateKeyB64
-        // Profile fetch is best-effort here: the server may require
-        // registerDevice first, and that must not abort a valid login.
-        // AccountManager refetches after registration.
-        val user = runCatching { getUserInfo() }.getOrNull() ?: ShadUserInfo(userGuid = "")
+        // darkob parity: signIn response already carries data.user — use it
+        // first; fall back to a best-effort getUserInfo (which the server
+        // may only accept after registerDevice; never abort the login).
+        val userObj = res.objOrNull("user")
+        val user = if (userObj != null) {
+            ShadUserInfo(
+                userGuid = userObj.str("user_guid", "guid", "id"),
+                firstName = userObj.str("first_name", "firstName"),
+                lastName = userObj.str("last_name", "lastName"),
+                username = userObj.str("username", "user_name"),
+                phone = userObj.str("phone_number", "phone"),
+                avatarUrl = userObj.str("avatar", "avatar_url", "photo", "photo_url", "profile_photo")
+            )
+        } else {
+            runCatching { getUserInfo() }.getOrNull() ?: ShadUserInfo(userGuid = "")
+        }
         if (user.userGuid.isNotBlank()) cachedMeGuid = user.userGuid
         return ShadLoginResult(auth = token, user = user)
     }
@@ -537,8 +576,11 @@ class IranLmsShadClient(
     }
 
     override suspend fun downloadFile(file: ShadFileMeta): ByteArray {
-        val url = withContext(Dispatchers.IO) { transport.storages() }[file.dcId.toString()]
-            ?: throw ShadException.Unsupported("آدرس ذخیره‌سازی برای dc ${file.dcId} یافت نشد.")
+        // darkob parity: storage host is deterministic per DC id.
+        val base = withContext(Dispatchers.IO) { transport.storages() }[file.dcId.toString()]
+            ?: "https://shstorage${file.dcId}.iranlms.ir"
+        val url = if (base.endsWith("GetFile.ashx")) base
+        else base.trimEnd('/') + "/GetFile.ashx"
         val out = ByteArrayOutputStream()
         val chunkSize = 1024 * 1024
         var start = 0L

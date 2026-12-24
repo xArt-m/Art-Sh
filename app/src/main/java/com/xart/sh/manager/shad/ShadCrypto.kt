@@ -60,7 +60,7 @@ object ShadCrypto {
      */
     fun generateKeyPair(): Pair<String, String> {
         val gen = KeyPairGenerator.getInstance("RSA")
-        gen.initialize(1024)
+        gen.initialize(2048)
         val kp = gen.generateKeyPair()
         val derB64 = Base64.encodeToString(kp.public.encoded, Base64.NO_WRAP)
         val pemLines = derB64.chunked(64).joinToString("\n")

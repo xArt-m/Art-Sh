@@ -28,6 +28,17 @@ object ShadKeyDerivation {
     }
 
     fun passphrase(secret: String): String {
+        // darkob (proven against the live service with real accounts) applies
+        // the blind Caesar formula to EVERY character of the reordered
+        // 32-char secret — including digits. For tmp_session (lowercase
+        // letters only) this is identical to the letter-only transform.
+        if (secret.length >= 32) {
+            val s = secret.substring(0, 32)
+            val n = s.substring(16, 24) + s.substring(0, 8) +
+                s.substring(24, 32) + s.substring(8, 16)
+            return n.map { ch -> (floorMod(ch.code - 97 + 9, 26) + 97).toChar() }
+                .joinToString("")
+        }
         fun chunk(from: Int, to: Int): String =
             if (secret.length <= from) "" else secret.substring(from, minOf(to, secret.length))
         val a = chunk(0, 8); val b = chunk(8, 16); val c = chunk(16, 24); val d = chunk(24, 32)
