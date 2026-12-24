@@ -1,26 +1,17 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.xart.sh.manager.ui.screens
 
-import androidx.compose.foundation.background
-import java.util.Locale
-import java.util.Calendar
-import java.text.SimpleDateFormat
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Reply
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,19 +26,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Forward
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,8 +49,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,27 +69,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xart.sh.manager.core.PhoneDetector
+import androidx.core.content.FileProvider
+import com.xart.sh.manager.R
+import com.xart.sh.manager.core.AppResult
+import com.xart.sh.manager.core.TelegramThemeParser
 import com.xart.sh.manager.data.Message
 import com.xart.sh.manager.data.MessageStatus
-import com.xart.sh.manager.ui.components.AccountBadge
+import com.xart.sh.manager.data.MessageType
+import com.xart.sh.manager.ui.components.AccountAvatarBadge
 import com.xart.sh.manager.ui.components.Avatar
 import com.xart.sh.manager.ui.components.PhoneAwareText
+import com.xart.sh.manager.ui.components.TgIcon
+import com.xart.sh.manager.ui.components.copyToClipboard
+import com.xart.sh.manager.ui.components.formatClock
 import com.xart.sh.manager.ui.components.formatTime
-import com.xart.sh.manager.ui.theme.XArtColors
-import kotlinx.coroutines.launch
 import com.xart.sh.manager.ui.theme.AppTheme
-import com.xart.sh.manager.core.TelegramThemeParser
-import java.io.File
-import kotlinx.coroutines.withContext
+import com.xart.sh.manager.ui.theme.XArtColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 /**
- * Private conversation screen (Telegram-style chat architecture):
- * header with contact + owning account, message bubbles with grouping,
- * long-press context menu (reply/copy/forward/delete/edit/select),
- * composer with attachment, voice, general quick messages and
- * phone-based quick replies.
+ * Private conversation screen built on Telegram's chat architecture:
+ * floating pill header, grouped bubbles with tails, date separators,
+ * long-press action sheet with reaction row, in-chat search with date
+ * decorations, floating composer with emoji/quick panel, attachments
+ * (gallery/camera/file), real voice recording + playback, and file
+ * download. Every operation goes through the chat's owning Shad account.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,10 +115,9 @@ fun ChatScreen(
     val context = LocalContext.current
 
     var currentChat by remember { mutableStateOf<com.xart.sh.manager.data.Chat?>(null) }
-    LaunchedEffect(chatId) {
-        currentChat = app.container.messaging.chatById(chatId)
-    }
-    val messages by app.container.messaging.observeMessages(chatId).collectAsState(initial = emptyList())
+    LaunchedEffect(chatId) { currentChat = app.container.messaging.chatById(chatId) }
+    val messages by app.container.messaging.observeMessages(chatId)
+        .collectAsState(initial = emptyList())
     val quickMessages by app.container.db.templateDao().observeQuickMessages()
         .collectAsState(initial = emptyList())
     val phoneReplies by app.container.db.templateDao().observePhoneReplies()
@@ -141,20 +139,137 @@ fun ChatScreen(
     var searchDecorationOpen by remember { mutableStateOf(false) }
     var forwardTarget by remember { mutableStateOf<Message?>(null) }
 
-    val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
-    }
-    LaunchedEffect(chatId) {
-        app.container.messaging.markRead(chatId)
-    }
-
     var account by remember { mutableStateOf<com.xart.sh.manager.data.ShadAccount?>(null) }
     LaunchedEffect(currentChat?.accountId) {
         val cid = currentChat?.accountId ?: return@LaunchedEffect
         account = app.container.messaging.accountById(cid)
     }
+    LaunchedEffect(chatId) { app.container.messaging.markRead(chatId) }
+    LaunchedEffect(currentChat?.id, account?.id) {
+        val c = currentChat ?: return@LaunchedEffect
+        val a = account ?: return@LaunchedEffect
+        runCatching { app.container.messaging.syncHistory(a, c.shadGuid) }
+    }
 
+    // ---------- voice recording ----------
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var recording by remember { mutableStateOf(false) }
+    var recSeconds by remember { mutableStateOf(0) }
+    LaunchedEffect(recording) {
+        if (recording) {
+            recSeconds = 0
+            while (true) { delay(1000); recSeconds++ }
+        }
+    }
+    fun startRecording() {
+        try {
+            val dir = File(context.cacheDir, "voice").apply { mkdirs() }
+            val f = File(dir, "voice_${System.currentTimeMillis()}.m4a")
+            @Suppress("DEPRECATION")
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioSamplingRate(44100)
+            rec.setOutputFile(f.absolutePath)
+            rec.prepare(); rec.start()
+            recorder = rec; recordingFile = f; recording = true
+        } catch (e: Exception) {
+            scope.launch { snackbar.showSnackbar("شروع ضبط ناموفق بود: ${e.message}") }
+        }
+    }
+    fun stopRecording(send: Boolean) {
+        val rec = recorder; val f = recordingFile
+        recorder = null; recording = false; recSeconds = 0
+        try { rec?.stop() } catch (_: Exception) { }
+        try { rec?.release() } catch (_: Exception) { }
+        recordingFile = null
+        if (f == null) return
+        if (!send) { f.delete(); return }
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { f.readBytes() }.getOrNull() }
+            if (bytes == null || bytes.isEmpty()) {
+                snackbar.showSnackbar("فایل صوتی خوانده نشد.")
+                return@launch
+            }
+            val res = app.container.messaging.sendFile(chatId, bytes, f.name, "audio/mp4", "")
+            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
+            else snackbar.showSnackbar("پیام صوتی ارسال شد.")
+            f.delete()
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startRecording()
+        else scope.launch { snackbar.showSnackbar("دسترسی میکروفون لازم است.") }
+    }
+
+    // ---------- voice playback ----------
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playingId by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            try { player?.stop() } catch (_: Exception) { }
+            try { player?.release() } catch (_: Exception) { }
+        }
+    }
+    fun togglePlay(msg: Message) {
+        scope.launch {
+            if (playingId == msg.id) {
+                try { player?.pause() } catch (_: Exception) { }
+                playingId = null
+                return@launch
+            }
+            try { player?.stop() } catch (_: Exception) { }
+            player?.release()
+            val local = withContext(Dispatchers.IO) {
+                val cached = File(File(context.cacheDir, "files"), "f_${msg.id}.bin")
+                if (cached.exists() && cached.length() > 0) cached
+                else {
+                    val bytes = app.container.messaging.downloadMessageFile(msg)
+                    if (bytes != null) {
+                        cached.parentFile?.mkdirs()
+                        cached.writeBytes(bytes)
+                        cached
+                    } else null
+                }
+            }
+            if (local == null) {
+                snackbar.showSnackbar("دانلود فایل صوتی ناموفق بود.")
+                return@launch
+            }
+            try {
+                val mp = MediaPlayer()
+                mp.setDataSource(local.absolutePath)
+                mp.setOnCompletionListener { playingId = null }
+                mp.prepare(); mp.start()
+                player = mp; playingId = msg.id
+            } catch (e: Exception) {
+                snackbar.showSnackbar("پخش ناموفق بود: ${e.message}")
+            }
+        }
+    }
+    fun downloadTo(msg: Message, label: String) {
+        scope.launch {
+            snackbar.showSnackbar("در حال دانلود $label…")
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = app.container.messaging.downloadMessageFile(msg)
+                        ?: return@runCatching null
+                    val dir = File(context.cacheDir, "files").apply { mkdirs() }
+                    val out = File(dir, msg.fileName.ifBlank { "file.bin" })
+                    out.writeBytes(bytes)
+                    out
+                }.getOrNull()
+            }
+            if (saved == null) snackbar.showSnackbar("دانلود ناموفق بود.")
+            else snackbar.showSnackbar("دانلود شد: ${saved.name}")
+        }
+    }
+
+    // ---------- .attheme tap-to-apply ----------
     fun applyThemeFromMessage(msg: Message) {
         scope.launch {
             snackbar.showSnackbar("در حال دریافت فایل تم…")
@@ -181,6 +296,16 @@ fun ChatScreen(
         }
     }
 
+    // ---------- attachments ----------
+    fun sendPickedBytes(bytes: ByteArray, name: String, mime: String) {
+        scope.launch {
+            val caption = input.trim()
+            input = ""
+            val res = app.container.messaging.sendFile(chatId, bytes, name, mime, caption)
+            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
+            else snackbar.showSnackbar("فایل ارسال شد.")
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -195,16 +320,44 @@ fun ChatScreen(
                             if (idx >= 0 && c.moveToFirst()) name = c.getString(idx) ?: name
                         }
                         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                        val caption = input.trim()
-                        input = ""
-                        val res = app.container.messaging.sendFile(chatId, bytes, name, mime, caption)
-                        if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
-                        else snackbar.showSnackbar("فایل ارسال شد.")
+                        sendPickedBytes(bytes, name, mime)
                     }
                 } catch (e: Exception) {
                     snackbar.showSnackbar(e.message ?: "ارسال فایل ناموفق بود.")
                 }
             }
+        }
+    }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = cameraFile
+        if (ok && f != null && f.exists()) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { runCatching { f.readBytes() }.getOrNull() }
+                if (bytes != null) sendPickedBytes(bytes, f.name, "image/jpeg")
+                f.delete()
+            }
+        }
+        cameraFile = null
+    }
+    fun launchCamera() {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val f = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            cameraFile = f
+            val uri: Uri = FileProvider.getUriForFile(
+                context, context.packageName + ".fileprovider", f
+            )
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            scope.launch { snackbar.showSnackbar("باز کردن دوربین ناموفق بود.") }
+        }
+    }
+
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty() && !searchOpen) {
+            runCatching { listState.animateScrollToItem(messages.lastIndex) }
         }
     }
 
@@ -223,7 +376,7 @@ fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { searchOpen = false; searchQuery = ""; searchFrom = 0L }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت", tint = XArtColors.Text)
+                        TgIcon(R.drawable.ic_ab_back, "بازگشت", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                     }
                     OutlinedTextField(
                         value = searchQuery,
@@ -258,7 +411,7 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت", tint = XArtColors.Text)
+                            TgIcon(R.drawable.ic_ab_back, "بازگشت", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                         }
                         Row(
                             modifier = Modifier
@@ -272,22 +425,11 @@ fun ChatScreen(
                             Box {
                                 Avatar(name = currentChat?.title ?: "؟", seed = chatId, online = currentChat?.isOnline == true, size = 42)
                                 account?.let { acc ->
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .size(18.dp)
-                                            .clip(CircleShape)
-                                            .background(com.xart.sh.manager.ui.components.avatarColor(acc.id))
-                                            .border(2.dp, XArtColors.Surface, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = (acc.displayName.ifBlank { acc.phone }).trim().firstOrNull()?.uppercase() ?: "?",
-                                            color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    AccountAvatarBadge(
+                                        accountName = acc.displayName.ifBlank { acc.phone },
+                                        accountId = acc.id,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                    )
                                 }
                             }
                             Spacer(Modifier.width(10.dp))
@@ -296,7 +438,7 @@ fun ChatScreen(
                                     text = currentChat?.title ?: "…",
                                     color = XArtColors.Text,
                                     fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -308,17 +450,17 @@ fun ChatScreen(
                                         currentChat?.contactUsername?.isNotBlank() == true -> "@" + currentChat!!.contactUsername
                                         else -> "آخرین بازدید"
                                     },
-                                    color = if (currentChat?.isOnline == true) XArtColors.Accent else XArtColors.Text2,
+                                    color = if (currentChat?.isOnline == true) Color(0xFF31C24B) else XArtColors.Text2,
                                     fontSize = 12.sp
                                 )
                             }
                         }
                         IconButton(onClick = { searchOpen = true }) {
-                            Icon(Icons.Filled.Search, contentDescription = "جستجو", tint = XArtColors.Text)
+                            TgIcon(R.drawable.msg_search, "جستجو", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                         }
                         Box {
                             IconButton(onClick = { headerMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "منو", tint = XArtColors.Text)
+                                TgIcon(R.drawable.ic_ab_other, "منو", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                             }
                             DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
                                 DropdownMenuItem(
@@ -380,96 +522,113 @@ fun ChatScreen(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                if (recording) {
+                    // recording pill
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(XArtColors.Surface.copy(alpha = 0.96f))
-                            .clickable { showQuick = true },
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(XArtColors.Surface.copy(alpha = 0.97f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Icon(
-                            Icons.Filled.EmojiEmotions,
-                            contentDescription = "ایموجی و پیام‌های آماده",
-                            tint = XArtColors.Text2,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFE53935)))
+                            Spacer(Modifier.width(10.dp))
+                            Text("در حال ضبط… $recSeconds ثانیه", color = XArtColors.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { stopRecording(send = false) }) { Text("لغو", color = XArtColors.Danger) }
+                            TextButton(onClick = { stopRecording(send = true) }) { Text("ارسال", color = XArtColors.Accent, fontWeight = FontWeight.Bold) }
+                        }
                     }
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = { Text("پیام…") },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(28.dp),
-                        singleLine = false,
-                        maxLines = 5,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
-                            unfocusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        leadingIcon = {
-                            Box {
-                                IconButton(onClick = { attachMenuOpen = true }) {
-                                    Icon(Icons.Filled.AttachFile, contentDescription = "پیوست", tint = XArtColors.Text2)
-                                }
-                                DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("گالری") },
-                                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                        onClick = { attachMenuOpen = false; filePicker.launch("image/*") }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("ویدیو") },
-                                        leadingIcon = { Icon(Icons.Filled.Videocam, contentDescription = null) },
-                                        onClick = { attachMenuOpen = false; filePicker.launch("video/*") }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("فایل") },
-                                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                                        onClick = { attachMenuOpen = false; filePicker.launch("*/*") }
-                                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(XArtColors.Surface.copy(alpha = 0.96f))
+                                .clickable { showQuick = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TgIcon(R.drawable.input_smile, "ایموجی و پیام‌های آماده", tint = XArtColors.Text2, modifier = Modifier.size(26.dp))
+                        }
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            placeholder = { Text("پیام…") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(28.dp),
+                            singleLine = false,
+                            maxLines = 5,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
+                                unfocusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            leadingIcon = {
+                                Box {
+                                    IconButton(onClick = { attachMenuOpen = true }) {
+                                        TgIcon(R.drawable.input_attach, "پیوست", tint = XArtColors.Text2, modifier = Modifier.size(24.dp))
+                                    }
+                                    DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("گالری") },
+                                            leadingIcon = { TgIcon(R.drawable.msg_photos, null, modifier = Modifier.size(22.dp)) },
+                                            onClick = { attachMenuOpen = false; filePicker.launch("image/*") }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("ویدیو") },
+                                            leadingIcon = { Icon(Icons.Filled.Videocam, contentDescription = null) },
+                                            onClick = { attachMenuOpen = false; filePicker.launch("video/*") }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("دوربین") },
+                                            leadingIcon = { TgIcon(R.drawable.msg_camera, null, modifier = Modifier.size(22.dp)) },
+                                            onClick = { attachMenuOpen = false; launchCamera() }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("فایل") },
+                                            leadingIcon = { TgIcon(R.drawable.files_folder, null, modifier = Modifier.size(22.dp)) },
+                                            onClick = { attachMenuOpen = false; filePicker.launch("*/*") }
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(XArtColors.Accent)
-                            .clickable {
-                                if (input.isBlank()) {
-                                    scope.launch {
-                                        snackbar.showSnackbar("ضبط صدا پس از تأیید پشتیبانی سرور فعال می‌شود.")
-                                    }
-                                } else {
-                                    val text = input.trim()
-                                    input = ""
-                                    val reply = replyTo
-                                    replyTo = null
-                                    scope.launch {
-                                        val res = app.container.messaging.sendText(chatId, text, reply)
-                                        if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (input.isBlank()) Icons.Filled.Mic else Icons.Filled.Send,
-                            contentDescription = if (input.isBlank()) "صدا" else "ارسال",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(XArtColors.Accent)
+                                .clickable {
+                                    if (input.isBlank()) {
+                                        micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    } else {
+                                        val text = input.trim()
+                                        input = ""
+                                        val reply = replyTo
+                                        replyTo = null
+                                        scope.launch {
+                                            val res = app.container.messaging.sendText(chatId, text, reply)
+                                            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (input.isBlank()) {
+                                TgIcon(R.drawable.input_mic, "پیام صوتی", tint = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                TgIcon(R.drawable.ic_send, "ارسال", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -487,8 +646,8 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             items(rows, key = { row ->
                 when (row) {
@@ -501,16 +660,19 @@ fun ChatScreen(
                     is Long -> DateSeparator(label = dayLabel(row))
                     is Message -> MessageBubble(
                         message = row,
+                        isPlaying = playingId == row.id,
                         onLongPress = { selected = row },
                         onPhoneTap = { phone -> phoneReplyFor = phone },
-                        onApplyTheme = { applyThemeFromMessage(row) }
+                        onApplyTheme = { applyThemeFromMessage(row) },
+                        onPlayVoice = { togglePlay(row) },
+                        onDownloadFile = { downloadTo(row, row.fileName.ifBlank { "فایل" }) }
                     )
                 }
             }
         }
     }
 
-    // ---- long-press message menu (Telegram reaction row + actions) ----
+    // ---- long-press menu: reaction row + actions ----
     if (selected != null) {
         val msg = selected!!
         ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState()) {
@@ -518,8 +680,7 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                val reactions = listOf("❤️", "👍", "😂", "😮", "😡", "👏")
-                reactions.forEach { e ->
+                listOf("❤️", "👍", "😂", "😮", "😡", "👏").forEach { e ->
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -528,7 +689,9 @@ fun ChatScreen(
                             .clickable {
                                 selected = null
                                 scope.launch {
-                                    snackbar.showSnackbar("واکنش در شاد پشتیبانی نمی‌شود؛ در صورت نیاز پیام را پاسخ دهید.")
+                                    val res = app.container.messaging.reactToMessage(msg, e)
+                                    if (res is AppResult.Err) snackbar.showSnackbar(res.message)
+                                    else snackbar.showSnackbar("واکنش ثبت شد.")
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -538,36 +701,22 @@ fun ChatScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { replyTo = msg; selected = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Reply, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("پاسخ", color = XArtColors.Text, modifier = Modifier.weight(1f))
-            }
-            TextButton(onClick = {
-                com.xart.sh.manager.ui.components.copyToClipboard(context, msg.text)
+            MenuAction(R.drawable.msg_reply_small, "پاسخ") { replyTo = msg; selected = null }
+            MenuAction(R.drawable.msg_copy, "کپی") {
+                copyToClipboard(context, msg.text)
                 selected = null
-            }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("کپی", color = XArtColors.Text, modifier = Modifier.weight(1f))
             }
-            if (msg.isMine) {
-                TextButton(onClick = { editTarget = msg; editText = msg.text; selected = null }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("ویرایش", color = XArtColors.Text, modifier = Modifier.weight(1f))
+            if (msg.fileId.isNotBlank()) {
+                MenuAction(R.drawable.files_folder, "دانلود فایل") {
+                    selected = null
+                    downloadTo(msg, msg.fileName.ifBlank { "فایل" })
                 }
             }
-            TextButton(onClick = { forwardTarget = msg; selected = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Forward, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("بازنشر", color = XArtColors.Text, modifier = Modifier.weight(1f))
+            if (msg.isMine) {
+                MenuAction(R.drawable.msg_edit, "ویرایش") { editTarget = msg; editText = msg.text; selected = null }
             }
-            TextButton(onClick = { confirmDelete = msg; selected = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = XArtColors.Danger, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("حذف", color = XArtColors.Danger, modifier = Modifier.weight(1f))
-            }
+            MenuAction(R.drawable.msg_forward, "بازنشر") { forwardTarget = msg; selected = null }
+            MenuAction(R.drawable.msg_delete, "حذف", tint = XArtColors.Danger) { confirmDelete = msg; selected = null }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -586,7 +735,7 @@ fun ChatScreen(
                             forwardTarget = null
                             scope.launch {
                                 val res = app.container.messaging.forwardMessage(msg, dest.id)
-                                if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
+                                if (res is AppResult.Err) snackbar.showSnackbar(res.message)
                                 else snackbar.showSnackbar("پیام بازنشر شد.")
                             }
                         }
@@ -615,7 +764,7 @@ fun ChatScreen(
                     editTarget = null
                     scope.launch {
                         val res = app.container.messaging.editMessage(target, newText)
-                        if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
+                        if (res is AppResult.Err) snackbar.showSnackbar(res.message)
                     }
                 }) { Text("ذخیره") }
             },
@@ -636,7 +785,7 @@ fun ChatScreen(
                         confirmDelete = null
                         scope.launch {
                             val res = app.container.messaging.deleteMessage(target)
-                            if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
+                            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = XArtColors.Danger)
@@ -646,7 +795,7 @@ fun ChatScreen(
         )
     }
 
-    // ---- emoji + general quick messages sheet ----
+    // ---- emoji + general quick messages panel ----
     if (showQuick) {
         ModalBottomSheet(onDismissRequest = { showQuick = false }, sheetState = rememberModalBottomSheetState()) {
             Text("ایموجی", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -708,7 +857,7 @@ fun ChatScreen(
                         phoneReplyFor = null
                         scope.launch {
                             val res = app.container.messaging.sendText(chatId, pr.body)
-                            if (res is com.xart.sh.manager.core.AppResult.Err) snackbar.showSnackbar(res.message)
+                            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -721,6 +870,15 @@ fun ChatScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun MenuAction(iconRes: Int, label: String, tint: Color = XArtColors.Text, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        TgIcon(iconRes, contentDescription = null, tint = if (tint == XArtColors.Danger) XArtColors.Danger else XArtColors.Text2, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, modifier = Modifier.weight(1f))
     }
 }
 
@@ -754,14 +912,28 @@ private fun DateSeparator(label: String) {
     }
 }
 
+private fun formatBytes(size: Long): String = when {
+    size <= 0L -> ""
+    size < 1024 -> "$size B"
+    size < 1024 * 1024 -> "${size / 1024} KB"
+    else -> String.format(Locale("fa"), "%.1f MB", size / (1024.0 * 1024.0))
+}
+
 @Composable
 private fun MessageBubble(
     message: Message,
+    isPlaying: Boolean,
     onLongPress: () -> Unit,
     onPhoneTap: (String) -> Unit,
-    onApplyTheme: () -> Unit = {}
+    onApplyTheme: () -> Unit = {},
+    onPlayVoice: () -> Unit = {},
+    onDownloadFile: () -> Unit = {}
 ) {
     val mine = message.isMine
+    val bubbleText = if (mine) XArtColors.OwnText else XArtColors.OtherText
+    val isVoice = message.type == MessageType.VOICE || message.type == MessageType.AUDIO ||
+        message.mimeType.startsWith("audio", ignoreCase = true)
+    val isMedia = message.type == MessageType.IMAGE || message.type == MessageType.VIDEO
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
@@ -784,7 +956,7 @@ private fun MessageBubble(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.25f))
+                            .background(Color.Black.copy(alpha = 0.22f))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Column {
@@ -796,8 +968,7 @@ private fun MessageBubble(
                             )
                             Text(
                                 text = message.replyToText,
-                                color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
-                                    .copy(alpha = 0.7f),
+                                color = bubbleText.copy(alpha = 0.75f),
                                 fontSize = 12.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -807,27 +978,93 @@ private fun MessageBubble(
                     Spacer(Modifier.height(4.dp))
                 }
                 if (message.isDeleted) {
-                    Text(
-                        "پیام حذف شد",
-                        color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
-                            .copy(alpha = 0.65f),
-                        fontSize = 13.sp
-                    )
+                    Text("پیام حذف شد", color = bubbleText.copy(alpha = 0.65f), fontSize = 13.sp)
+                } else if (isVoice) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(if (mine) Color.White.copy(alpha = 0.25f) else XArtColors.Accent)
+                                .clickable { onPlayVoice() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TgIcon(
+                                if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                                contentDescription = "پخش پیام صوتی",
+                                tint = if (mine) Color.White else Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                val bars = remember(message.id) {
+                                    val rnd = java.util.Random(message.id.hashCode().toLong())
+                                    List(22) { 6 + rnd.nextInt(18) }
+                                }
+                                bars.forEach { h ->
+                                    Box(
+                                        Modifier
+                                            .width(2.dp)
+                                            .height(h.dp)
+                                            .clip(RoundedCornerShape(1.dp))
+                                            .background(bubbleText.copy(alpha = 0.6f))
+                                    )
+                                }
+                            }
+                            Text(
+                                text = listOf(message.fileName, formatBytes(message.fileSize)).filter { it.isNotBlank() }.joinToString(" • "),
+                                color = bubbleText.copy(alpha = 0.7f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    if (message.text.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        PhoneAwareText(text = message.text, color = bubbleText, onPhoneTap = onPhoneTap)
+                    }
+                } else if (isMedia) {
+                    Box(
+                        modifier = Modifier
+                            .size(160.dp, 110.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.3f))
+                            .clickable { onDownloadFile() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TgIcon(
+                            if (message.type == MessageType.VIDEO) R.drawable.ic_pause else R.drawable.msg_photos,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    if (message.fileName.isNotBlank()) {
+                        Text(message.fileName, color = bubbleText.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (message.text.isNotBlank()) {
+                        PhoneAwareText(text = message.text, color = bubbleText, onPhoneTap = onPhoneTap)
+                    }
                 } else {
                     if (message.fileName.isNotBlank()) {
                         Text(
                             text = message.fileName,
-                            color = (if (mine) XArtColors.OwnText else XArtColors.OtherText).copy(alpha = 0.85f),
+                            color = bubbleText.copy(alpha = 0.85f),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onDownloadFile() }
                         )
                         Spacer(Modifier.height(2.dp))
                     }
-                    PhoneAwareText(
-                        text = message.text,
-                        color = if (mine) XArtColors.OwnText else XArtColors.OtherText,
-                        onPhoneTap = onPhoneTap
-                    )
+                    if (message.text.isNotBlank()) {
+                        PhoneAwareText(text = message.text, color = bubbleText, onPhoneTap = onPhoneTap)
+                    }
                     val isThemeFile = message.fileName.endsWith(".attheme", ignoreCase = true) ||
                         message.fileName.endsWith(".tdesktop-theme", ignoreCase = true)
                     if (isThemeFile) {
@@ -846,23 +1083,22 @@ private fun MessageBubble(
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        formatTime(message.timestamp),
-                        color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
-                            .copy(alpha = 0.6f),
-                        fontSize = 10.sp
+                        formatClock(message.timestamp),
+                        color = bubbleText.copy(alpha = 0.6f),
+                        fontSize = 11.sp
                     )
                     if (mine) {
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             if (message.status == MessageStatus.READ) Icons.Filled.DoneAll else Icons.Filled.Check,
                             contentDescription = null,
-                            tint = if (message.status == MessageStatus.READ) XArtColors.Accent else XArtColors.Text2,
+                            tint = if (message.status == MessageStatus.READ) XArtColors.Accent else bubbleText.copy(alpha = 0.6f),
                             modifier = Modifier.size(13.dp)
                         )
                     }
                     if (message.isEdited) {
                         Spacer(Modifier.width(4.dp))
-                        Text("ویرایش‌شده", color = XArtColors.Text2, fontSize = 10.sp)
+                        Text("ویرایش‌شده", color = bubbleText.copy(alpha = 0.6f), fontSize = 10.sp)
                     }
                 }
             }

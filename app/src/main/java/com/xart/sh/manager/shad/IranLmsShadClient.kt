@@ -444,6 +444,16 @@ class IranLmsShadClient(
 
     // ---------- files ----------
 
+    override suspend fun sendReaction(chatGuid: String, messageId: String, emoji: String) {
+        val input = buildJsonObject {
+            put("object_guid", JsonPrimitive(chatGuid))
+            put("message_id", JsonPrimitive(messageId))
+            put("reaction", JsonPrimitive(emoji))
+            put("emoji", JsonPrimitive(emoji))
+        }
+        call("sendReaction", input, auth, notAuthorized = false)
+    }
+
     override suspend fun uploadFile(bytes: ByteArray, fileName: String, mimeType: String): ShadFileMeta {
         if (bytes.size.toLong() > MAX_FILE_SIZE) {
             throw ShadException.Server("حجم فایل بیشتر از سقف شاد (۱۰۰ مگابایت) است.")

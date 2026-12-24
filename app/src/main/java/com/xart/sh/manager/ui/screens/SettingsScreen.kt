@@ -1,25 +1,30 @@
 package com.xart.sh.manager.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import com.xart.sh.manager.ui.components.Avatar
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,21 +42,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.ui.platform.LocalContext
+import com.xart.sh.manager.R
 import com.xart.sh.manager.core.DigitNormalizer
 import com.xart.sh.manager.core.TelegramThemeParser
 import com.xart.sh.manager.data.PhoneReply
 import com.xart.sh.manager.data.QuickMessage
+import com.xart.sh.manager.ui.components.Avatar
+import com.xart.sh.manager.ui.components.TgIcon
 import com.xart.sh.manager.ui.theme.AppTheme
 import com.xart.sh.manager.ui.theme.XArtColors
 import kotlinx.coroutines.Dispatchers
@@ -60,13 +62,11 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Settings (Telegram-style sections):
- *  - Account: My Profile, active account, manage accounts
- *  - Messaging: Quick Messages, Phone-Based Quick Replies, archives
- *  - Notifications & sounds
- *  - Security: saved two-step credentials (encrypted vault)
- *  - App: language, theme, cache
- *  - About: xArt Sh 1.05, licenses
+ * Application Settings: separate from My Profile and Account Management.
+ * Sections: account shortcuts, messaging templates (quick messages +
+ * phone quick replies), notifications, security (encrypted 2FA vault),
+ * app (language, Telegram theme import incl. bundled official themes,
+ * cache), support (@idofss) and about.
  */
 @Composable
 fun SettingsScreen(
@@ -83,6 +83,8 @@ fun SettingsScreen(
     val previewOn by app.container.prefs.notificationPreview.collectAsState(initial = true)
     val language by app.container.prefs.language.collectAsState(initial = "fa")
     val customThemeName by app.container.prefs.customThemeName.collectAsState(initial = null)
+    val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
+    val activeAcc = accounts.firstOrNull { it.isActive } ?: accounts.firstOrNull()
     var themeMsg by remember { mutableStateOf<String?>(null) }
 
     fun openSupport() {
@@ -121,7 +123,7 @@ fun SettingsScreen(
                     }.getOrNull()
                 }
                 if (bytes == null) {
-                    themeMsg = "خواندن فایل تم ناموفق بود."
+                    themeMsg = "خواندن فایل تم تلگرام ناموفق بود."
                 } else {
                     val parsed = TelegramThemeParser.parse(bytes, displayName)
                     if (parsed == null || parsed.colors.isEmpty()) {
@@ -148,27 +150,24 @@ fun SettingsScreen(
                 "main" -> {
                     Text("تنظیمات", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
                     Spacer(Modifier.height(14.dp))
-                    val settingsAccounts by app.container.accountManager.observeAccounts()
-                        .collectAsState(initial = emptyList())
-                    val activeAcc = settingsAccounts.firstOrNull { it.isActive } ?: settingsAccounts.firstOrNull()
                     if (activeAcc != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(XArtColors.Surface)
                                 .clickable { onOpenMyProfile() }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Avatar(name = activeAcc.displayName.ifBlank { activeAcc.phone }, seed = activeAcc.id, size = 52)
+                            Avatar(name = activeAcc.displayName.ifBlank { activeAcc.phone }, seed = activeAcc.id, size = 54)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = activeAcc.displayName.ifBlank { activeAcc.phone },
                                     color = XArtColors.Text,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = DigitNormalizer.normalizePhone(activeAcc.phone),
@@ -178,43 +177,27 @@ fun SettingsScreen(
                             }
                             Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = XArtColors.Text2)
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(16.dp))
                     }
                     SettingsHeader("حساب")
                     SettingsRow("پروفایل من") { onOpenMyProfile() }
                     SettingsRow("مدیریت حساب‌ها") { onOpenAccounts() }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("پیام‌رسانی")
                     SettingsRow("پیام‌های آماده") { page = "quick" }
                     SettingsRow("پاسخ‌های آماده شماره") { page = "phone" }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("اعلان‌ها و صدا")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("اعلان پیام‌ها", color = XArtColors.Text, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = notificationsOn,
-                            onCheckedChange = {
-                                scope.launch { app.container.prefs.setNotifications(it) }
-                            }
-                        )
+                    SwitchRow("اعلان پیام‌ها", notificationsOn) {
+                        scope.launch { app.container.prefs.setNotifications(it) }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("نمایش پیش‌نمایش پیام", color = XArtColors.Text, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = previewOn,
-                            onCheckedChange = { scope.launch { app.container.prefs.setNotificationPreview(it) } }
-                        )
+                    SwitchRow("نمایش پیش‌نمایش پیام", previewOn) {
+                        scope.launch { app.container.prefs.setNotificationPreview(it) }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("امنیت و حریم خصوصی")
                     SettingsRow("رمزهای تأیید دومرحله‌ای ذخیره‌شده") { page = "vault" }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("برنامه")
                     SettingsRow(
                         "پوسته: " + if (theme == AppTheme.CUSTOM) {
@@ -232,11 +215,11 @@ fun SettingsScreen(
                     SettingsRow("مدیریت حافظه پنهان") {
                         scope.launch { app.container.db.clearAllTables() }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("پشتیبانی")
                     SettingsRow("پشتیبانی و سوالات (@idofss)") { openSupport() }
                     SettingsRow("قوانین و مقررات (@idofss)") { openSupport() }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("درباره")
                     SettingsRow("xArt Sh — نسخه ۱.۰۵") { page = "about" }
                 }
@@ -254,7 +237,7 @@ fun SettingsScreen(
                 }
                 "theme" -> {
                     BackRow("پوسته و تم") { page = "main" }
-                    SettingsHeader("تم‌های داخلی تلگرام")
+                    SettingsHeader("تم‌های رسمی تلگرام (داخل برنامه)")
                     AppTheme.entries.filter { it != AppTheme.CUSTOM }.forEach { preset ->
                         ThemePresetRow(
                             label = preset.labelFa,
@@ -262,7 +245,7 @@ fun SettingsScreen(
                             onClick = { onThemeChange(preset) }
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("تم تلگرام سفارشی")
                     if (customThemeName != null) {
                         ThemePresetRow(
@@ -286,7 +269,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "فایل‌های تم تلگرام اندروید (.attheme) و دسکتاپ (.tdesktop-theme) پشتیبانی می‌شوند و روی همه بخش‌های برنامه — نوار بالا، لیست گفتگوها، پس‌زمینه چت و حباب‌های پیام — اعمال می‌شوند. همچنین در گفتگوی «پیام‌های ذخیره‌شده» روی پیام حاوی فایل .attheme بزنید تا تم با یک لمس روی کل برنامه اعمال شود.",
+                        "تم‌های داخلی دقیقاً از فایل‌های رسمی تلگرام (night/day/arctic/darkblue/bluebubbles) خوانده می‌شوند و روی همه بخش‌های برنامه اعمال می‌شوند. همچنین در گفتگوی «پیام‌های ذخیره‌شده» روی پیام حاوی فایل .attheme بزنید تا تم با یک لمس روی کل برنامه اعمال شود.",
                         color = XArtColors.Text2,
                         fontSize = 12.sp
                     )
@@ -294,7 +277,7 @@ fun SettingsScreen(
                 "about" -> {
                     BackRow("درباره xArt Sh") { page = "main" }
                     Text(
-                        "xArt Sh 1.05 (105)\nمدیریت یکپارچه حساب‌های شاد\n\nرابط کاربری با الهام از الگوهای طراحی تلگرام اندروید (GPL-2.0-or-later) بازطراحی شده است؛ این کدبیس مستقل است و هیچ اتصالی به سرورهای تلگرام ندارد.\nفایل‌های تم تلگرام (.attheme) قابل وارد کردن و اعمال روی کل محیط برنامه هستند.\nاتصال شاد از طریق IranLMS API v6 انجام می‌شود (غیررسمی، مستندات در API_DOCUMENTATION.md).",
+                        "xArt Sh 1.05 (105)\nمدیریت یکپارچه حساب‌های شاد\n\nرابط کاربری و تم‌ها از سورس و فایل‌های رسمی تلگرام اندروید (GPL-2.0-or-later) گرفته شده‌اند: تم‌های .attheme رسمی داخل برنامه، فونت Roboto Medium و آیکون‌های رسمی تلگرام. کدبیس مستقل است و هیچ اتصالی به سرورهای تلگرام ندارد.\nاتصال شاد از طریق IranLMS API v6 انجام می‌شود (غیررسمی، مستندات در API_DOCUMENTATION.md).",
                         color = XArtColors.Text2,
                         fontSize = 14.sp
                     )
@@ -316,6 +299,8 @@ private fun ThemePresetRow(label: String, selected: Boolean, onClick: () -> Unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(XArtColors.Surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
@@ -326,7 +311,6 @@ private fun ThemePresetRow(label: String, selected: Boolean, onClick: () -> Unit
             Icon(Icons.Filled.Check, contentDescription = "انتخاب‌شده", tint = XArtColors.Accent)
         }
     }
-    Spacer(Modifier.height(2.dp))
 }
 
 @Composable
@@ -340,6 +324,8 @@ private fun SettingsRow(label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(XArtColors.Surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
@@ -347,14 +333,31 @@ private fun SettingsRow(label: String, onClick: () -> Unit) {
     ) {
         Text(label, color = XArtColors.Text, fontSize = 15.sp)
     }
-    Spacer(Modifier.height(2.dp))
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(XArtColors.Surface)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = XArtColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 @Composable
 private fun BackRow(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("بازگشت") }
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
+        IconButton(onClick = onBack) {
+            TgIcon(R.drawable.ic_ab_back, "بازگشت", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
+        }
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = XArtColors.Text)
     }
     Spacer(Modifier.height(10.dp))
 }
@@ -382,7 +385,9 @@ private fun QuickMessagesEditor() {
     }
     Spacer(Modifier.height(10.dp))
     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن پیام") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
     Button(
         onClick = {
             if (title.isBlank() || body.isBlank()) return@Button
@@ -420,7 +425,9 @@ private fun PhoneRepliesEditor() {
     }
     Spacer(Modifier.height(10.dp))
     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن پاسخ") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
     Button(
         onClick = {
             if (title.isBlank() || body.isBlank()) return@Button
@@ -444,7 +451,12 @@ private fun TemplateRow(
     onDelete: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(XArtColors.Surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -456,7 +468,6 @@ private fun TemplateRow(
             Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = XArtColors.Danger)
         }
     }
-    Spacer(Modifier.height(4.dp))
 }
 
 @Composable
@@ -477,7 +488,12 @@ private fun TwoStepVaultEditor() {
     Spacer(Modifier.height(10.dp))
     items.forEach { cred ->
         Row(
-            modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(XArtColors.Surface)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -492,17 +508,19 @@ private fun TwoStepVaultEditor() {
                 Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = XArtColors.Danger)
             }
         }
-        Spacer(Modifier.height(4.dp))
     }
     if (showAdd) {
         OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("برچسب") }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = DigitNormalizer.normalize(it) },
             label = { Text("شماره حساب (اختیاری)") },
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("رمز تأیید دومرحله‌ای") }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
                 if (label.isBlank() || password.isBlank()) return@Button

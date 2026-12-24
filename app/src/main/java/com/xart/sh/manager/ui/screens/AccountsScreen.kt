@@ -14,27 +14,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,21 +44,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xart.sh.manager.R
 import com.xart.sh.manager.accounts.AccountManager
 import com.xart.sh.manager.core.AppResult
 import com.xart.sh.manager.core.DigitNormalizer
 import com.xart.sh.manager.data.AccountStatus
 import com.xart.sh.manager.data.ShadAccount
 import com.xart.sh.manager.ui.components.Avatar
+import com.xart.sh.manager.ui.components.TgIcon
 import com.xart.sh.manager.ui.theme.XArtColors
 import kotlinx.coroutines.launch
 
 /**
  * Unlimited multi-account management: add, login, switch, reconnect,
- * remove, view status. No account cap anywhere.
+ * remove, view status. No account cap anywhere. The header switcher
+ * opens a Telegram-style quick-switch sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +80,7 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
         containerColor = XArtColors.Bg,
         floatingActionButton = {
             FloatingActionButton(onClick = { showLogin = true }, containerColor = XArtColors.Accent) {
-                Icon(Icons.Filled.Add, contentDescription = "افزودن حساب", tint = androidx.compose.ui.graphics.Color.White)
+                Icon(Icons.Filled.Add, contentDescription = "افزودن حساب", tint = Color.White)
             }
         }
     ) { padding ->
@@ -86,7 +89,7 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("حساب‌ها", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
+                Text("حساب‌ها", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = XArtColors.Text)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showSwitcher = true }) { Text("سوئیچ حساب") }
                 TextButton(onClick = onOpenMyProfile) { Text("پروفایل من") }
@@ -142,7 +145,7 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
                             text = acc.displayName.ifBlank { acc.phone },
                             color = XArtColors.Text,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = DigitNormalizer.normalizePhone(acc.phone),
@@ -214,7 +217,7 @@ private fun AccountRow(
                     text = account.displayName.ifBlank { account.phone },
                     color = XArtColors.Text,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 if (account.isActive) {
                     Spacer(Modifier.width(6.dp))
@@ -234,7 +237,7 @@ private fun AccountRow(
                     AccountStatus.ERROR -> "خطا در اتصال"
                     AccountStatus.LOGGING_IN -> "در حال ورود…"
                 },
-                color = if (account.status == AccountStatus.CONNECTED) XArtColors.Online else XArtColors.Text2,
+                color = if (account.status == AccountStatus.CONNECTED) Color(0xFF31C24B) else XArtColors.Text2,
                 fontSize = 12.sp
             )
         }
@@ -242,7 +245,7 @@ private fun AccountRow(
             Icon(Icons.Filled.Refresh, contentDescription = "اتصال مجدد", tint = XArtColors.Text2)
         }
         IconButton(onClick = onRemove) {
-            Icon(Icons.Filled.Delete, contentDescription = "حذف حساب", tint = XArtColors.Danger)
+            TgIcon(R.drawable.msg_delete, "حذف حساب", tint = XArtColors.Danger, modifier = Modifier.size(22.dp))
         }
     }
 }

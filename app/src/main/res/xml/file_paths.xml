@@ -2,4 +2,7 @@
 <paths>
     <files-path name="shared" path="shared/" />
     <cache-path name="cache" path="." />
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="files" path="files/" />
+    <cache-path name="voice" path="voice/" />
 </paths>

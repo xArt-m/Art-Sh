@@ -52,6 +52,8 @@ interface ShadService {
 
     suspend fun forwardMessage(fromChatGuid: String, messageId: String, toChatGuid: String)
 
+    suspend fun sendReaction(chatGuid: String, messageId: String, emoji: String)
+
     suspend fun uploadFile(bytes: ByteArray, fileName: String, mimeType: String): ShadFileMeta
 
     suspend fun sendFile(chatGuid: String, file: ShadFileMeta, caption: String = ""): String

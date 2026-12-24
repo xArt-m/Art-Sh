@@ -11,7 +11,8 @@ route to iranlms.ir. Uses only public, unauthenticated calls:
   4. Scan the official web bundle (web.shad.ir) for reaction-related RPC
      method names, to learn whether the server supports reactions at all.
 """
-import base64, json, re, secrets, string, sys, urllib.request, urllib.error
+import base64, json, re, secrets, socket, string, sys, urllib.request, urllib.error
+socket.setdefaulttimeout(12)
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -24,7 +25,7 @@ FALLBACKS = ["https://shadmessenger125.iranlms.ir",
              "https://shadmessenger180.iranlms.ir",
              "https://shadmessenger152.iranlms.ir"]
 
-def post(url, payload, ctype, timeout=25):
+def post(url, payload, ctype, timeout=12):
     data = json.dumps(payload, separators=(",", ":")).encode()
     req = urllib.request.Request(url, data=data, method="POST", headers={
         "Content-Type": ctype, "Origin": ORIGIN, "Referer": ORIGIN + "/",
@@ -125,7 +126,7 @@ def main():
     print("== 4) web bundle reaction-method scan ==")
     try:
         req = urllib.request.Request("https://web.shad.ir/", headers={"User-Agent": UA})
-        html = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", "replace")
+        html = urllib.request.urlopen(req, timeout=12).read().decode("utf-8", "replace")
         srcs = re.findall(r'src="([^"]+\.js)"', html)
         print(f"  index scripts: {srcs[:10]}")
         pats = [b"sendReaction", b"addReaction", b"getReaction", b"Reaction",
@@ -133,9 +134,10 @@ def main():
         for src in srcs[:8]:
             url = src if src.startswith("http") else ORIGIN + "/" + src.lstrip("/")
             try:
-                js = urllib.request.urlopen(
-                    urllib.request.Request(url, headers={"User-Agent": UA}),
-                    timeout=40).read()
+                with urllib.request.urlopen(
+                        urllib.request.Request(url, headers={"User-Agent": UA}),
+                        timeout=15) as resp:
+                    js = resp.read(6_000_000)
             except Exception as e:
                 print(f"  {url}: fetch failed {e}")
                 continue

@@ -6,32 +6,36 @@ import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xart.sh.manager.R
+import com.xart.sh.manager.XArtApp
 import com.xart.sh.manager.core.DigitNormalizer
 import com.xart.sh.manager.core.PhoneDetector
 import com.xart.sh.manager.ui.theme.XArtColors
@@ -40,13 +44,33 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Deterministic avatar color from a seed string (no network needed). */
+/** Application container accessor used by every screen. */
+@Composable
+fun LocalApp(): XArtApp =
+    LocalContext.current.applicationContext as XArtApp
+
+@Composable
+fun EmptyState(title: String, subtitle: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = XArtColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, color = XArtColors.Text2, fontSize = 13.sp)
+        }
+    }
+}
+
+/** Telegram's avatar background palette (deterministic per seed). */
+private val AVATAR_COLORS = listOf(
+    Color(0xFFF48FB1), Color(0xFFCE93D8), Color(0xFF9575CD), Color(0xFF4FC3F7),
+    Color(0xFF4DB6AC), Color(0xFFAED581), Color(0xFFFFD54F), Color(0xFFFFB74D),
+    Color(0xFFFF8A65), Color(0xFFE57373), Color(0xFFBA68C8), Color(0xFF81D4FA)
+)
+
 fun avatarColor(seed: String): Color {
-    val palette = listOf(
-        Color(0xFF2AABEE), Color(0xFF7B61FF), Color(0xFF00BFA6), Color(0xFFFF8A65),
-        Color(0xFFEC407A), Color(0xFF26A69A), Color(0xFF5C6BC0), Color(0xFFAB47BC)
-    )
-    return palette[(seed.hashCode() and Int.MAX_VALUE) % palette.size]
+    var h = 5381
+    for (c in seed) h = ((h shl 5) + h) + c.code
+    return AVATAR_COLORS[kotlin.math.abs(h) % AVATAR_COLORS.size]
 }
 
 @Composable
@@ -58,8 +82,8 @@ fun Avatar(
     online: Boolean = false,
     ring: Boolean = false
 ) {
-    val initial = name.trim().firstOrNull()?.uppercase() ?: "?"
-    Box(modifier = modifier.size(size.dp)) {
+    val initial = name.trim().firstOrNull()?.uppercase() ?: "؟"
+    Box(modifier = modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(size.dp)
@@ -71,66 +95,54 @@ fun Avatar(
             Text(
                 text = initial,
                 color = Color.White,
-                fontSize = (size * 0.42).sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = (size * 0.42f).sp,
+                fontWeight = FontWeight.Medium
             )
         }
         if (online) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(14.dp)
+                    .size((size * 0.26f).dp)
                     .clip(CircleShape)
-                    .background(XArtColors.Online)
+                    .background(Color(0xFF31C24B))
+                    .border(2.dp, XArtColors.Bg, CircleShape)
             )
         }
     }
 }
 
-/** Small account badge shown on every conversation row. */
+/** Official Telegram drawable (copied from the Telegram Android source tree). */
 @Composable
-fun AccountBadge(label: String, modifier: Modifier = Modifier) {
-    Row(
+fun TgIcon(
+    resId: Int,
+    contentDescription: String? = null,
+    tint: Color = Color.Unspecified,
+    modifier: Modifier = Modifier
+) {
+    Icon(
+        painter = painterResource(resId),
+        contentDescription = contentDescription,
+        tint = tint,
         modifier = modifier
-            .clip(CircleShape)
-            .background(XArtColors.Surface2)
-            .clickable { },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .clip(CircleShape)
-                .background(avatarColor(label)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = (label.firstOrNull()?.uppercase() ?: "?"),
-                color = Color.White,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            color = XArtColors.Text2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    )
+}
+
+fun formatClock(ts: Long): String {
+    if (ts <= 0) return ""
+    return SimpleDateFormat("HH:mm", Locale("fa")).format(Date(ts))
 }
 
 fun formatTime(ts: Long): String {
     if (ts <= 0) return ""
-    val cal = Calendar.getInstance()
+    val cal = Calendar.getInstance().apply { timeInMillis = ts }
     val now = Calendar.getInstance()
     val sdf = SimpleDateFormat("HH:mm", Locale("fa"))
     return when {
         cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR) &&
             cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) -> sdf.format(Date(ts))
-        now.timeInMillis - ts < 7 * 24 * 3600_000L -> SimpleDateFormat("EEE", Locale("fa")).format(Date(ts))
+        now.timeInMillis - ts < 7 * 24 * 3600_000L ->
+            SimpleDateFormat("EEE", Locale("fa")).format(Date(ts))
         else -> SimpleDateFormat("yyyy/MM/dd", Locale("fa")).format(Date(ts))
     }
 }
@@ -141,9 +153,9 @@ fun copyToClipboard(context: Context, text: String) {
 }
 
 /**
- * Message text with phone numbers rendered in English digits, visually
- * highlighted, with a copy icon beside each number. Tapping a number
- * opens the phone-based quick-reply menu (when provided).
+ * Message text with phone numbers rendered in English digits, highlighted,
+ * with a copy icon. Tapping the copy icon also opens the phone-based
+ * quick-reply menu (when provided).
  */
 @Composable
 fun PhoneAwareText(
@@ -179,13 +191,12 @@ fun PhoneAwareText(
             fontSize = fontSize.sp,
             modifier = Modifier.weight(1f, fill = false)
         )
-        // One-tap copy for the first detected number + quick-reply trigger.
         IconButton(onClick = {
             val first = found.first().normalized
             copyToClipboard(context, first)
             onPhoneTap?.invoke(first)
         }) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = "کپی شماره", tint = XArtColors.Text2)
+            TgIcon(R.drawable.msg_copy, "کپی شماره", tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -194,7 +205,7 @@ fun PhoneAwareText(
 @Composable
 fun StatusDot(online: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(8.dp)) {
-        drawCircle(color = if (online) XArtColors.Online else XArtColors.Text2)
+        drawCircle(color = if (online) Color(0xFF31C24B) else XArtColors.Text2)
     }
 }
 
@@ -204,6 +215,36 @@ fun SectionTitle(text: String) {
         text = text,
         color = XArtColors.Accent,
         fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
     )
+}
+
+/** Small pill showing which account a chat belongs to. */
+@Composable
+fun AccountBadge(label: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(XArtColors.Accent.copy(alpha = 0.18f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(label, color = XArtColors.Accent, fontSize = 11.sp)
+    }
+}
+
+/** Account initial badge overlaid on a chat avatar (bottom-start corner). */
+@Composable
+fun AccountAvatarBadge(accountName: String, accountId: String, modifier: Modifier = Modifier) {
+    val initial = accountName.trim().firstOrNull()?.uppercase() ?: "؟"
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(avatarColor(accountId))
+            .border(2.dp, XArtColors.Bg, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(initial, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
 }

@@ -1,23 +1,21 @@
 package com.xart.sh.manager.ui.screens
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,19 +28,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xart.sh.manager.R
 import com.xart.sh.manager.data.Archive
+import com.xart.sh.manager.ui.components.AccountAvatarBadge
 import com.xart.sh.manager.ui.components.Avatar
+import com.xart.sh.manager.ui.components.TgIcon
 import com.xart.sh.manager.ui.components.formatTime
 import com.xart.sh.manager.ui.theme.XArtColors
 import kotlinx.coroutines.launch
 
 /**
- * Archive 1 / Archive 2 screens. Archiving never deletes the Shad
- * conversation: history, account ownership and incoming messages are
- * preserved; conversations can move between archives or back to main.
+ * Archive 1 / Archive 2 (local organization only). Archiving never deletes
+ * the Shad conversation: history, account ownership and incoming messages
+ * are preserved; conversations can move between archives or back to main.
  */
 @Composable
 fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit) {
@@ -67,9 +70,9 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت", tint = XArtColors.Text)
+                        TgIcon(R.drawable.ic_ab_back, "بازگشت", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                     }
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = XArtColors.Text)
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = XArtColors.Text)
                 }
             }
         }
@@ -81,26 +84,49 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(chats, key = { it.id }) { chat ->
                         var menu by remember { mutableStateOf(false) }
+                        val account = accountById[chat.accountId]
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenChat(chat.id) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Avatar(name = chat.title, seed = chat.id, size = 50)
-                            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(chat.title, color = XArtColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(chat.lastMessage, color = XArtColors.Text2, fontSize = 13.sp, maxLines = 1)
+                            Box {
+                                Avatar(name = chat.title, seed = chat.id, size = 54)
+                                if (account != null) {
+                                    AccountAvatarBadge(
+                                        accountName = account.displayName.ifBlank { account.phone },
+                                        accountId = account.id,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "حساب: ${accountById[chat.accountId]?.displayName ?: "؟"} • ${formatTime(chat.lastMessageAt)}",
+                                    chat.title,
+                                    color = XArtColors.Text,
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    chat.lastMessage,
+                                    color = XArtColors.Text2,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "حساب: ${account?.displayName?.ifBlank { account.phone } ?: "؟"} • ${formatTime(chat.lastMessageAt)}",
                                     color = XArtColors.Text2,
                                     fontSize = 11.sp
                                 )
                             }
                             Box {
                                 IconButton(onClick = { menu = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = null, tint = XArtColors.Text2)
+                                    TgIcon(R.drawable.ic_ab_other, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(22.dp))
                                 }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(

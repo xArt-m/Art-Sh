@@ -249,6 +249,19 @@ class MessagingRepository(
         }
     }
 
+    suspend fun reactToMessage(message: Message, emoji: String): AppResult<Unit> {
+        val account = db.accountDao().byId(message.accountId)
+            ?: return AppResult.Err("حساب متصل نیست.")
+        val chat = db.chatDao().byId(message.chatId)
+            ?: return AppResult.Err("گفتگو یافت نشد.")
+        return try {
+            accounts.clientFor(account).sendReaction(chat.shadGuid, message.shadMessageId, emoji)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "ثبت واکنش ناموفق بود.")
+        }
+    }
+
     private fun mapType(raw: String): MessageType = when (raw.lowercase()) {
         "image", "photo" -> MessageType.IMAGE
         "video" -> MessageType.VIDEO

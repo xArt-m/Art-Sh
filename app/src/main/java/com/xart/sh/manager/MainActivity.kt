@@ -89,15 +89,29 @@ class MainActivity : ComponentActivity() {
                 initialValue = null,
                 theme, customVersion
             ) {
-                value = if (theme == AppTheme.CUSTOM) {
-                    withContext(Dispatchers.IO) {
+                value = withContext(Dispatchers.IO) {
+                    if (theme == AppTheme.CUSTOM) {
                         app.container.prefs.loadCustomThemeBytes()?.let { bytes ->
                             TelegramThemeParser.parse(bytes, customName ?: "theme.attheme")
                                 ?.toPalette()
                         }
+                    } else {
+                        // Built-in presets ARE Telegram's official bundled
+                        // theme files (assets/themes/*.attheme), parsed live.
+                        val asset = when (theme) {
+                            AppTheme.TELEGRAM_DARK -> "themes/night.attheme"
+                            AppTheme.ARCTIC_BLUE -> "themes/arctic.attheme"
+                            AppTheme.BLACK -> "themes/darkblue.attheme"
+                            AppTheme.BLUE -> "themes/bluebubbles.attheme"
+                            AppTheme.DAY -> "themes/day.attheme"
+                            AppTheme.CUSTOM -> null
+                        }
+                        asset?.let { name ->
+                            runCatching { app.assets.open(name).use { it.readBytes() } }
+                                .getOrNull()
+                                ?.let { bytes -> TelegramThemeParser.parse(bytes, name)?.toPalette() }
+                        }
                     }
-                } else {
-                    null
                 }
             }
             XArtTheme(theme = theme, custom = customPalette) {

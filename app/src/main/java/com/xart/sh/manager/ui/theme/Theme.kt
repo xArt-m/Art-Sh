@@ -6,7 +6,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.xart.sh.manager.R
 import com.xart.sh.manager.core.TelegramThemeFile
 import com.xart.sh.manager.core.TelegramThemeParser
 
@@ -232,8 +235,19 @@ fun XArtTheme(theme: AppTheme, custom: Palette? = null, content: @Composable () 
             error = XArtColors.Danger
         )
     }
+    // Telegram titles/buttons use Roboto Medium (official font file bundled
+    // from the Telegram Android source tree); body text stays system Roboto.
+    val tgMedium = FontFamily(Font(R.font.roboto_medium))
+    val baseTypography = androidx.compose.material3.Typography()
+    val typography = baseTypography.copy(
+        titleMedium = baseTypography.titleMedium.copy(fontFamily = tgMedium),
+        titleLarge = baseTypography.titleLarge.copy(fontFamily = tgMedium),
+        labelLarge = baseTypography.labelLarge.copy(fontFamily = tgMedium),
+        headlineSmall = baseTypography.headlineSmall.copy(fontFamily = tgMedium)
+    )
     MaterialTheme(
         colorScheme = scheme,
+        typography = typography,
         shapes = MaterialTheme.shapes.copy(
             medium = RoundedCornerShape(16.dp),
             large = RoundedCornerShape(20.dp)
