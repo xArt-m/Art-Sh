@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Premium dark palette: deep black / charcoal with silver + Telegram-blue accent -->
+    <color name="xart_bg">#0B0E13</color>
+    <color name="xart_surface">#151A22</color>
+    <color name="xart_surface2">#1C232E</color>
+    <color name="xart_accent">#2AABEE</color>
+    <color name="xart_silver">#C7CEDA</color>
+    <color name="xart_text">#EDF1F7</color>
+    <color name="xart_text2">#8A94A6</color>
+    <color name="xart_own_bubble">#2B5278</color>
+    <color name="xart_other_bubble">#1E2632</color>
+    <color name="xart_online">#4CD964</color>
+    <color name="xart_danger">#FF5C5C</color>
+</resources>

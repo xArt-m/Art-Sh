@@ -1,0 +1,166 @@
+package com.xart.sh.manager.accounts
+
+import com.xart.sh.manager.core.AppResult
+import com.xart.sh.manager.core.DigitNormalizer
+import com.xart.sh.manager.data.AccountStatus
+import com.xart.sh.manager.data.AppDatabase
+import com.xart.sh.manager.data.ShadAccount
+import com.xart.sh.manager.security.SecureStore
+import com.xart.sh.manager.security.TwoStepVault
+import com.xart.sh.manager.shad.IranLmsShadClient
+import com.xart.sh.manager.shad.ShadCrypto
+import com.xart.sh.manager.shad.ShadException
+import com.xart.sh.manager.shad.ShadService
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/**
+ * Unlimited multi-account manager.
+ *
+ * There is intentionally NO account cap: accounts are bounded only by
+ * device resources and Shad's own limits. Each account owns an
+ * independent [ShadService] session, independent encrypted credentials
+ * and independent sync state. One account failing never disconnects
+ * the others.
+ */
+class AccountManager(
+    private val db: AppDatabase,
+    private val secureStore: SecureStore,
+    private val vault: TwoStepVault
+) {
+    fun observeAccounts(): Flow<List<ShadAccount>> = db.accountDao().observeAll()
+
+    suspend fun accounts(): List<ShadAccount> = db.accountDao().all()
+
+    suspend fun activeAccount(): ShadAccount? = db.accountDao().active()
+
+    suspend fun setActive(id: String) {
+        db.accountDao().clearActive()
+        val acc = db.accountDao().byId(id) ?: return
+        db.accountDao().upsert(acc.copy(isActive = true))
+    }
+
+    suspend fun setStatus(id: String, status: AccountStatus) {
+        val acc = db.accountDao().byId(id) ?: return
+        db.accountDao().upsert(acc.copy(status = status))
+    }
+
+    /** Build the live client for a stored account (restores its session). */
+    fun clientFor(account: ShadAccount): ShadService {
+        val auth = secureStore.get(account.authRef).orEmpty()
+        val priv = secureStore.get(account.privateKeyRef).orEmpty()
+        val client = IranLmsShadClient(auth = auth, privateKeyB64 = priv)
+        if (account.userGuid.isNotBlank()) client.setMeGuid(account.userGuid)
+        return client
+    }
+
+    // ---------- login flow ----------
+
+    data class PendingLogin(
+        val phone: String,
+        val phoneCodeHash: String,
+        val publicKeyB64: String,
+        val privateKeyB64: String
+    )
+
+    /** Step 1: request SMS code. Returns a pending login to complete later. */
+    suspend fun requestCode(rawPhone: String): AppResult<PendingLogin> {
+        val phone = DigitNormalizer.normalizePhone(rawPhone)
+        if (phone.length < 10) return AppResult.Err("شماره تلفن معتبر نیست.")
+        return try {
+            val (pub, priv) = ShadCrypto.generateKeyPair()
+            val client = IranLmsShadClient()
+            val hash = client.sendCode(phone)
+            AppResult.Ok(PendingLogin(phone, hash, pub, priv))
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "خطا در ارسال کد")
+        }
+    }
+
+    /**
+     * Step 2: verify code (+ optional two-step password). On success the
+     * session is stored encrypted and the account joins the unified inbox.
+     * If the account needs 2FA and no password was given, the saved vault
+     * credential for THIS phone is offered — never applied silently.
+     */
+    suspend fun verifyCode(
+        pending: PendingLogin,
+        rawCode: String,
+        twoStepPassword: String? = null
+    ): AppResult<ShadAccount> {
+        val code = DigitNormalizer.normalize(rawCode).filter { it.isDigit() }
+        return try {
+            val client = IranLmsShadClient()
+            val result = client.signIn(
+                phone = pending.phone,
+                code = code,
+                phoneCodeHash = pending.phoneCodeHash,
+                publicKeyB64 = pending.publicKeyB64,
+                privateKeyB64 = pending.privateKeyB64,
+                twoStepPassword = twoStepPassword
+            )
+            runCatching { client.registerDevice() }
+
+            val id = UUID.randomUUID().toString()
+            val authRef = "auth:$id"
+            val privRef = "priv:$id"
+            secureStore.put(authRef, result.auth)
+            secureStore.put(privRef, pending.privateKeyB64)
+
+            val existing = db.accountDao().byPhone(pending.phone)
+            val account = (existing ?: ShadAccount(id = id, phone = pending.phone)).copy(
+                displayName = result.user.displayName,
+                username = result.user.username,
+                userGuid = result.user.userGuid,
+                avatarUrl = result.user.avatarUrl,
+                status = AccountStatus.CONNECTED,
+                authRef = authRef,
+                privateKeyRef = privRef,
+                isActive = existing?.isActive ?: (db.accountDao().active() == null)
+            )
+            db.accountDao().upsert(account)
+            AppResult.Ok(account)
+        } catch (e: ShadException.TwoStepRequired) {
+            AppResult.Err("TWO_STEP_REQUIRED")
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "خطا در ورود")
+        }
+    }
+
+    /** Saved 2FA credential matching this phone (for explicit autofill offer). */
+    suspend fun savedTwoStepFor(phone: String) = vault.matchFor(phone)
+
+    fun readTwoStep(cred: com.xart.sh.manager.data.TwoStepCredential): String? = vault.read(cred)
+
+    // ---------- lifecycle ----------
+
+    suspend fun removeAccount(id: String) {
+        val acc = db.accountDao().byId(id) ?: return
+        runCatching { clientFor(acc).logout() }
+        secureStore.remove(acc.authRef)
+        secureStore.remove(acc.privateKeyRef)
+        db.chatDao().deleteByAccount(id)
+        db.accountDao().deleteById(id)
+    }
+
+    suspend fun reconnect(id: String): AppResult<Unit> {
+        val acc = db.accountDao().byId(id) ?: return AppResult.Err("حساب یافت نشد.")
+        return try {
+            setStatus(id, AccountStatus.CONNECTING)
+            val client = clientFor(acc)
+            val me = client.getUserInfo()
+            db.accountDao().upsert(
+                acc.copy(
+                    displayName = me.displayName.ifBlank { acc.displayName },
+                    username = me.username.ifBlank { acc.username },
+                    userGuid = me.userGuid.ifBlank { acc.userGuid },
+                    status = AccountStatus.CONNECTED
+                )
+            )
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            setStatus(id, AccountStatus.ERROR)
+            AppResult.Err(e.message ?: "اتصال ناموفق بود.")
+        }
+    }
+}

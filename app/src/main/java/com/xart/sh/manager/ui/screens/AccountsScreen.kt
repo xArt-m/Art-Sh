@@ -1,0 +1,326 @@
+package com.xart.sh.manager.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xart.sh.manager.accounts.AccountManager
+import com.xart.sh.manager.core.AppResult
+import com.xart.sh.manager.core.DigitNormalizer
+import com.xart.sh.manager.data.AccountStatus
+import com.xart.sh.manager.data.ShadAccount
+import com.xart.sh.manager.ui.components.Avatar
+import com.xart.sh.manager.ui.theme.XArtColors
+import kotlinx.coroutines.launch
+
+/**
+ * Unlimited multi-account management: add, login, switch, reconnect,
+ * remove, view status. No account cap anywhere.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountsScreen(onOpenMyProfile: () -> Unit) {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
+    var showLogin by remember { mutableStateOf(false) }
+    var toRemove by remember { mutableStateOf<ShadAccount?>(null) }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = XArtColors.Bg,
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showLogin = true }, containerColor = XArtColors.Accent) {
+                Icon(Icons.Filled.Add, contentDescription = "افزودن حساب", tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("حساب‌ها", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onOpenMyProfile) { Text("پروفایل من") }
+            }
+            if (accounts.isEmpty()) {
+                EmptyState("هنوز حسابی اضافه نشده است", "با دکمه + یک حساب شاد اضافه کنید. محدودیتی در تعداد حساب‌ها نیست.")
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(accounts, key = { it.id }) { acc ->
+                        AccountRow(
+                            account = acc,
+                            onSwitch = {
+                                scope.launch {
+                                    app.container.accountManager.setActive(acc.id)
+                                    snackbar.showSnackbar("حساب فعال تغییر کرد")
+                                }
+                            },
+                            onReconnect = {
+                                scope.launch {
+                                    val res = app.container.accountManager.reconnect(acc.id)
+                                    if (res is AppResult.Err) snackbar.showSnackbar(res.message)
+                                }
+                            },
+                            onRemove = { toRemove = acc }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLogin) {
+        LoginFlowDialog(
+            onDismiss = { showLogin = false },
+            onDone = {
+                showLogin = false
+                scope.launch { snackbar.showSnackbar("حساب با موفقیت اضافه شد") }
+            },
+            onError = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+        )
+    }
+
+    if (toRemove != null) {
+        AlertDialog(
+            onDismissRequest = { toRemove = null },
+            title = { Text("حذف حساب؟") },
+            text = { Text("نشست این حساب از دستگاه حذف می‌شود. گفتگوهای شاد روی سرور دست‌نخورده می‌مانند.") },
+            confirmButton = {
+                Button(onClick = {
+                    val acc = toRemove!!
+                    toRemove = null
+                    scope.launch { app.container.accountManager.removeAccount(acc.id) }
+                }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("لغو") } }
+        )
+    }
+}
+
+@Composable
+private fun AccountRow(
+    account: ShadAccount,
+    onSwitch: () -> Unit,
+    onReconnect: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSwitch)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(name = account.displayName.ifBlank { account.phone }, seed = account.id, size = 52)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = account.displayName.ifBlank { account.phone },
+                    color = XArtColors.Text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (account.isActive) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "فعال", tint = XArtColors.Accent, modifier = Modifier.size(16.dp))
+                }
+            }
+            Text(
+                text = DigitNormalizer.normalizePhone(account.phone),
+                color = XArtColors.Text2,
+                fontSize = 13.sp
+            )
+            Text(
+                text = when (account.status) {
+                    AccountStatus.CONNECTED -> "متصل" + if (account.unreadCount > 0) " • ${account.unreadCount} خوانده‌نشده" else ""
+                    AccountStatus.CONNECTING -> "در حال اتصال…"
+                    AccountStatus.DISCONNECTED -> "قطع"
+                    AccountStatus.ERROR -> "خطا در اتصال"
+                    AccountStatus.LOGGING_IN -> "در حال ورود…"
+                },
+                color = if (account.status == AccountStatus.CONNECTED) XArtColors.Online else XArtColors.Text2,
+                fontSize = 12.sp
+            )
+        }
+        IconButton(onClick = onReconnect) {
+            Icon(Icons.Filled.Refresh, contentDescription = "اتصال مجدد", tint = XArtColors.Text2)
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Filled.Delete, contentDescription = "حذف حساب", tint = XArtColors.Danger)
+        }
+    }
+}
+
+/**
+ * Add-account flow: phone -> SMS code -> (optional two-step) -> session.
+ * Phone input accepts Persian/Arabic digits and normalizes them.
+ */
+@Composable
+fun LoginFlowDialog(onDismiss: () -> Unit, onDone: () -> Unit, onError: (String) -> Unit) {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var twoStep by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<AccountManager.PendingLogin?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var needTwoStep by remember { mutableStateOf(false) }
+    var savedCredLabel by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("افزودن حساب شاد") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = DigitNormalizer.normalize(it) },
+                    label = { Text("شماره تلفن (مثلاً 09123456789)") },
+                    enabled = pending == null && !busy,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (pending != null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = DigitNormalizer.normalize(it) },
+                        label = { Text("کد تأیید ارسال‌شده") },
+                        enabled = !busy,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (needTwoStep) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = twoStep,
+                            onValueChange = { twoStep = it },
+                            label = { Text("رمز تأیید دومرحله‌ای") },
+                            enabled = !busy,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (savedCredLabel != null) {
+                            Text(
+                                "رمز ذخیره‌شده «$savedCredLabel» برای این حساب موجود است؛ با تأیید شما استفاده می‌شود.",
+                                color = XArtColors.Text2,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                if (busy) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (pending == null) {
+                Button(
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            when (val res = app.container.accountManager.requestCode(phone)) {
+                                is AppResult.Ok -> {
+                                    pending = res.value
+                                    // Offer saved 2FA for this phone (explicit confirmation required).
+                                    val cred = app.container.accountManager.savedTwoStepFor(res.value.phone)
+                                    if (cred != null) savedCredLabel = cred.label
+                                }
+                                is AppResult.Err -> onError(res.message)
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("دریافت کد تأیید") }
+            } else {
+                Button(
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val p = pending!!
+                            // If 2FA is needed and a saved credential exists, ask via the
+                            // two-step field: operator must confirm by tapping verify.
+                            // We only auto-read the vault when the operator typed nothing
+                            // AND explicitly enabled the offer — here we require typing
+                            // or a second tap. Simplest safe path: use typed value, or
+                            // if empty and a saved credential matches, read it now that
+                            // the operator pressed "ورود" (explicit authorization).
+                            var password: String? = twoStep.ifBlank { null }
+                            if (password == null && needTwoStep) {
+                                val cred = app.container.accountManager.savedTwoStepFor(p.phone)
+                                if (cred != null) {
+                                    password = app.container.accountManager.readTwoStep(cred)
+                                }
+                            }
+                            when (val res = app.container.accountManager.verifyCode(p, code, password)) {
+                                is AppResult.Ok -> onDone()
+                                is AppResult.Err -> {
+                                    if (res.message == "TWO_STEP_REQUIRED") {
+                                        needTwoStep = true
+                                        onError("این حساب تأیید دومرحله‌ای می‌خواهد.")
+                                    } else {
+                                        onError(res.message)
+                                    }
+                                }
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("ورود") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
+}

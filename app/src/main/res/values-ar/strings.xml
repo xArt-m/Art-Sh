@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">xArt Sh</string>
+    <string name="tab_chats">المحادثات</string>
+    <string name="tab_accounts">الحسابات</string>
+    <string name="tab_settings">الإعدادات</string>
+    <string name="search_hint">ابحث في جميع الحسابات…</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_personal">شخصي</string>
+    <string name="filter_groups">مجموعات</string>
+    <string name="filter_unread">غير مقروء</string>
+    <string name="filter_archived">مؤرشف</string>
+    <string name="archive_1">أرشيف ۱</string>
+    <string name="archive_2">أرشيف ۲</string>
+    <string name="add_account">إضافة حساب شاد</string>
+    <string name="phone_hint">رقم الهاتف (مثال 09123456789)</string>
+    <string name="send_code">الحصول على رمز التحقق</string>
+    <string name="code_hint">رمز التحقق</string>
+    <string name="verify">تسجيل الدخول</string>
+    <string name="two_step_hint">كلمة مرور التحقق بخطوتين</string>
+    <string name="quick_messages">رسائل سريعة</string>
+    <string name="phone_replies">ردود سريعة للأرقام</string>
+    <string name="two_step_vault">بيانات التحقق بخطوتين المحفوظة</string>
+    <string name="connected_account">الحساب المتصل</string>
+    <string name="shad_id">معرف شاد</string>
+    <string name="phone_number">رقم الهاتف</string>
+    <string name="copy">نسخ</string>
+    <string name="copied">تم النسخ</string>
+    <string name="reply">رد</string>
+    <string name="forward">إعادة توجيه</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="select">اختيار</string>
+    <string name="message_hint">رسالة…</string>
+    <string name="no_accounts">لم تتم إضافة حسابات بعد</string>
+    <string name="no_chats">لا توجد محادثات</string>
+    <string name="online">متصل</string>
+    <string name="last_seen">آخر ظهور</string>
+    <string name="my_profile">ملفي الشخصي</string>
+    <string name="contact_profile">ملف جهة الاتصال</string>
+    <string name="notifications">الإشعارات</string>
+    <string name="appearance">المظهر</string>
+    <string name="language">اللغة</string>
+    <string name="theme">السمة</string>
+    <string name="about">حول xArt Sh</string>
+    <string name="version">الإصدار 1.05</string>
+</resources>

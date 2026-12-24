@@ -1,0 +1,20 @@
+xArt Sh — GNU General Public License v3.0 or later
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+Note: This codebase is original work. It does not contain Telegram
+Android source code (GPL-2.0-or-later) and has no connection to
+Telegram servers. UI interaction patterns are inspired by Telegram
+Android; if Telegram sources are ever incorporated directly, their
+GPL obligations will apply to those parts.

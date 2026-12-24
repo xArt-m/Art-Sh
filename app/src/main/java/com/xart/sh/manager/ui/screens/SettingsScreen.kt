@@ -1,0 +1,341 @@
+package com.xart.sh.manager.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xart.sh.manager.core.DigitNormalizer
+import com.xart.sh.manager.data.PhoneReply
+import com.xart.sh.manager.data.QuickMessage
+import com.xart.sh.manager.ui.theme.AppTheme
+import com.xart.sh.manager.ui.theme.XArtColors
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * Settings (Telegram-style sections):
+ *  - Account: My Profile, active account, manage accounts
+ *  - Messaging: Quick Messages, Phone-Based Quick Replies, archives
+ *  - Notifications & sounds
+ *  - Security: saved two-step credentials (encrypted vault)
+ *  - App: language, theme, cache
+ *  - About: xArt Sh 1.05, licenses
+ */
+@Composable
+fun SettingsScreen(
+    theme: AppTheme,
+    onThemeChange: (AppTheme) -> Unit,
+    onOpenMyProfile: () -> Unit,
+    onOpenAccounts: () -> Unit
+) {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf("main") }
+    var notificationsOn by remember { mutableStateOf(true) }
+    var previewOn by remember { mutableStateOf(true) }
+
+    Scaffold(containerColor = XArtColors.Bg) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            when (page) {
+                "main" -> {
+                    Text("تنظیمات", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
+                    Spacer(Modifier.height(14.dp))
+                    SettingsHeader("حساب")
+                    SettingsRow("پروفایل من") { onOpenMyProfile() }
+                    SettingsRow("مدیریت حساب‌ها") { onOpenAccounts() }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("پیام‌رسانی")
+                    SettingsRow("پیام‌های آماده") { page = "quick" }
+                    SettingsRow("پاسخ‌های آماده شماره") { page = "phone" }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("اعلان‌ها و صدا")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("اعلان پیام‌ها", color = XArtColors.Text, modifier = Modifier.weight(1f))
+                        Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("نمایش پیش‌نمایش پیام", color = XArtColors.Text, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = previewOn,
+                            onCheckedChange = { scope.launch { app.container.prefs.setNotificationPreview(it) } }
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("امنیت و حریم خصوصی")
+                    SettingsRow("رمزهای تأیید دومرحله‌ای ذخیره‌شده") { page = "vault" }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("برنامه")
+                    SettingsRow("پوسته: ${when (theme) { AppTheme.DARK -> "تیره"; AppTheme.LIGHT -> "روشن"; AppTheme.SYSTEM -> "سیستم" }}") {
+                        onThemeChange(
+                            when (theme) {
+                                AppTheme.DARK -> AppTheme.LIGHT
+                                AppTheme.LIGHT -> AppTheme.SYSTEM
+                                AppTheme.SYSTEM -> AppTheme.DARK
+                            }
+                        )
+                    }
+                    SettingsRow("زبان: فارسی") { }
+                    SettingsRow("مدیریت حافظه پنهان") {
+                        scope.launch { app.container.db.clearAllTables() }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("درباره")
+                    SettingsRow("xArt Sh — نسخه ۱.۰۵") { page = "about" }
+                }
+                "quick" -> {
+                    BackRow("پیام‌های آماده") { page = "main" }
+                    QuickMessagesEditor()
+                }
+                "phone" -> {
+                    BackRow("پاسخ‌های آماده شماره") { page = "main" }
+                    PhoneRepliesEditor()
+                }
+                "vault" -> {
+                    BackRow("رمزهای تأیید دومرحله‌ای") { page = "main" }
+                    TwoStepVaultEditor()
+                }
+                "about" -> {
+                    BackRow("درباره xArt Sh") { page = "main" }
+                    Text(
+                        "xArt Sh 1.05 (105)\nمدیریت یکپارچه حساب‌های شاد\n\nرابط کاربری با الهام از الگوهای طراحی تلگرام اندروید (GPL-2.0-or-later) بازطراحی شده است؛ این کدبیس مستقل است و هیچ اتصالی به سرورهای تلگرام ندارد.\nاتصال شاد از طریق IranLMS API v6 انجام می‌شود (غیررسمی، مستندات در API_DOCUMENTATION.md).",
+                        color = XArtColors.Text2,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsHeader(text: String) {
+    Text(text, color = XArtColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun SettingsRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(XArtColors.Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = XArtColors.Text, fontSize = 15.sp)
+    }
+    Spacer(Modifier.height(2.dp))
+}
+
+@Composable
+private fun BackRow(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack) { Text("بازگشت") }
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+private fun QuickMessagesEditor() {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    val items by app.container.db.templateDao().observeQuickMessages().collectAsState(initial = emptyList())
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+
+    items.forEach { qm ->
+        TemplateRow(
+            title = qm.title,
+            body = qm.body,
+            enabled = qm.enabled,
+            onToggle = {
+                scope.launch {
+                    app.container.db.templateDao().upsertQuick(qm.copy(enabled = !qm.enabled))
+                }
+            },
+            onDelete = { scope.launch { app.container.db.templateDao().deleteQuick(qm) } }
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن پیام") }, modifier = Modifier.fillMaxWidth())
+    Button(
+        onClick = {
+            if (title.isBlank() || body.isBlank()) return@Button
+            scope.launch {
+                app.container.db.templateDao().upsertQuick(
+                    QuickMessage(id = UUID.randomUUID().toString(), title = title, body = body)
+                )
+            }
+            title = ""; body = ""
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("افزودن پیام آماده") }
+}
+
+@Composable
+private fun PhoneRepliesEditor() {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    val items by app.container.db.templateDao().observePhoneReplies().collectAsState(initial = emptyList())
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+
+    items.forEach { pr ->
+        TemplateRow(
+            title = pr.title,
+            body = pr.body,
+            enabled = pr.enabled,
+            onToggle = {
+                scope.launch {
+                    app.container.db.templateDao().upsertPhoneReply(pr.copy(enabled = !pr.enabled))
+                }
+            },
+            onDelete = { scope.launch { app.container.db.templateDao().deletePhoneReply(pr) } }
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن پاسخ") }, modifier = Modifier.fillMaxWidth())
+    Button(
+        onClick = {
+            if (title.isBlank() || body.isBlank()) return@Button
+            scope.launch {
+                app.container.db.templateDao().upsertPhoneReply(
+                    PhoneReply(id = UUID.randomUUID().toString(), title = title, body = body)
+                )
+            }
+            title = ""; body = ""
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("افزودن پاسخ شماره") }
+}
+
+@Composable
+private fun TemplateRow(
+    title: String,
+    body: String,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = XArtColors.Text, fontWeight = FontWeight.SemiBold)
+            Text(body, color = XArtColors.Text2, fontSize = 13.sp)
+        }
+        Switch(checked = enabled, onCheckedChange = { onToggle() })
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = XArtColors.Danger)
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun TwoStepVaultEditor() {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    val items by app.container.vault.observe().collectAsState(initial = emptyList())
+    var label by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showAdd by remember { mutableStateOf(false) }
+
+    Text(
+        "رمزها فقط در حافظه رمزنگاری‌شده دستگاه ذخیره می‌شوند و هنگام ورود، فقط برای همان حساب و با تأیید صریح شما استفاده می‌شوند.",
+        color = XArtColors.Text2,
+        fontSize = 13.sp
+    )
+    Spacer(Modifier.height(10.dp))
+    items.forEach { cred ->
+        Row(
+            modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(cred.label, color = XArtColors.Text, fontWeight = FontWeight.SemiBold)
+                Text(
+                    cred.accountPhone?.let { DigitNormalizer.normalizePhone(it) } ?: "بدون وابستگی به حساب",
+                    color = XArtColors.Text2,
+                    fontSize = 12.sp
+                )
+            }
+            IconButton(onClick = { scope.launch { app.container.vault.remove(cred) } }) {
+                Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = XArtColors.Danger)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+    if (showAdd) {
+        OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("برچسب") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = DigitNormalizer.normalize(it) },
+            label = { Text("شماره حساب (اختیاری)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("رمز تأیید دومرحله‌ای") }, modifier = Modifier.fillMaxWidth())
+        Button(
+            onClick = {
+                if (label.isBlank() || password.isBlank()) return@Button
+                scope.launch { app.container.vault.add(label, phone.ifBlank { null }, password) }
+                label = ""; phone = ""; password = ""; showAdd = false
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("ذخیره رمزنگاری‌شده") }
+    } else {
+        Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text("افزودن رمز")
+        }
+    }
+}

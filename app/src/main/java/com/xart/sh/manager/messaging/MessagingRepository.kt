@@ -1,0 +1,208 @@
+package com.xart.sh.manager.messaging
+
+import com.xart.sh.manager.accounts.AccountManager
+import com.xart.sh.manager.core.AppResult
+import com.xart.sh.manager.data.AppDatabase
+import com.xart.sh.manager.data.Archive
+import com.xart.sh.manager.data.Chat
+import com.xart.sh.manager.data.Message
+import com.xart.sh.manager.data.MessageStatus
+import com.xart.sh.manager.data.MessageType
+import com.xart.sh.manager.data.ShadAccount
+import com.xart.sh.manager.shad.ShadException
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/**
+ * Account-aware messaging layer.
+ *
+ * The UI never talks to a single account: every operation carries the
+ * owning accountId, and sends always go through THAT account's session.
+ * Replies can never be sent from the wrong account.
+ */
+class MessagingRepository(
+    private val db: AppDatabase,
+    private val accounts: AccountManager
+) {
+    // ---------- unified inbox ----------
+
+    fun observeChats(archive: Int = Archive.MAIN): Flow<List<Chat>> =
+        db.chatDao().observeByArchive(archive)
+
+    fun observeSearch(query: String): Flow<List<Chat>> =
+        db.chatDao().search(query.trim())
+
+    fun observeMessages(chatId: String): Flow<List<Message>> =
+        db.messageDao().observeByChat(chatId)
+
+    suspend fun chatById(id: String): Chat? = db.chatDao().byId(id)
+
+    suspend fun accountById(id: String): ShadAccount? = db.accountDao().byId(id)
+
+    // ---------- archive ----------
+
+    suspend fun moveToArchive(chatId: String, archive: Int) =
+        db.chatDao().setArchive(chatId, archive)
+
+    suspend fun restoreToMain(chatId: String) = moveToArchive(chatId, Archive.MAIN)
+
+    suspend fun deleteConversation(chatId: String) {
+        db.messageDao().deleteByChat(chatId)
+        db.chatDao().deleteById(chatId)
+    }
+
+    suspend fun markRead(chatId: String) {
+        db.chatDao().markRead(chatId)
+        val chat = db.chatDao().byId(chatId) ?: return
+        val acc = db.accountDao().byId(chat.accountId) ?: return
+        runCatching { accounts.clientFor(acc).markRead(chat.shadGuid) }
+    }
+
+    // ---------- sync (per account, isolated) ----------
+
+    /** Pull chats + recent history for ONE account. Failures stay local. */
+    suspend fun syncAccount(account: ShadAccount): AppResult<Unit> {
+        return try {
+            val client = accounts.clientFor(account)
+            val chats = client.getChats()
+            for (c in chats) {
+                val id = "${account.id}:${c.guid}"
+                val existing = db.chatDao().byId(id)
+                db.chatDao().upsert(
+                    Chat(
+                        id = id,
+                        accountId = account.id,
+                        shadGuid = c.guid,
+                        title = c.title.ifBlank { existing?.title ?: c.guid },
+                        avatarUrl = c.avatarUrl.ifBlank { existing?.avatarUrl ?: "" },
+                        isGroup = c.isGroup,
+                        isChannel = c.isChannel,
+                        lastMessage = c.lastMessage.ifBlank { existing?.lastMessage ?: "" },
+                        lastMessageAt = if (c.lastMessageAt > 0) c.lastMessageAt else existing?.lastMessageAt ?: 0L,
+                        unreadCount = c.unreadCount,
+                        archive = existing?.archive ?: Archive.MAIN,
+                        contactPhone = c.contactPhone.ifBlank { existing?.contactPhone ?: "" },
+                        contactUsername = c.contactUsername.ifBlank { existing?.contactUsername ?: "" }
+                    )
+                )
+            }
+            // History for the most recent chats (lazy, bounded).
+            for (c in chats.sortedByDescending { it.lastMessageAt }.take(10)) {
+                syncHistory(account, c.guid, limit = 30)
+            }
+            db.accountDao().upsert(account.copy(lastSyncAt = System.currentTimeMillis()))
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "همگام‌سازی ناموفق بود.")
+        }
+    }
+
+    suspend fun syncHistory(account: ShadAccount, chatGuid: String, limit: Int = 50) {
+        val client = accounts.clientFor(account)
+        val chatId = "${account.id}:$chatGuid"
+        val messages = client.getMessages(chatGuid, limit)
+        for (m in messages) {
+            val id = "${account.id}:${m.messageId.ifBlank { UUID.randomUUID() }}"
+            db.messageDao().insertIgnore(
+                Message(
+                    id = id,
+                    chatId = chatId,
+                    accountId = account.id,
+                    shadMessageId = m.messageId,
+                    senderGuid = m.senderGuid,
+                    isMine = m.isMine,
+                    type = mapType(m.type),
+                    text = m.text,
+                    timestamp = m.timestamp,
+                    replyToId = m.replyToId,
+                    fileId = m.fileId,
+                    fileName = m.fileName,
+                    mimeType = m.mimeType,
+                    fileSize = m.fileSize
+                )
+            )
+        }
+    }
+
+    // ---------- operations (always via the owning account) ----------
+
+    suspend fun sendText(chatId: String, text: String, replyTo: Message? = null): AppResult<Message> {
+        val chat = db.chatDao().byId(chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        val account = db.accountDao().byId(chat.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        val local = Message(
+            id = "local:${UUID.randomUUID()}",
+            chatId = chatId,
+            accountId = account.id,
+            isMine = true,
+            text = text,
+            timestamp = System.currentTimeMillis(),
+            replyToId = replyTo?.shadMessageId,
+            replyToText = replyTo?.text,
+            replyToSender = if (replyTo?.isMine == true) "شما" else chat.title,
+            status = MessageStatus.SENDING
+        )
+        db.messageDao().upsert(local)
+        return try {
+            val client = accounts.clientFor(account)
+            val serverId = client.sendMessage(chat.shadGuid, text, replyTo?.shadMessageId)
+            db.messageDao().deleteById(local.id)
+            val sent = local.copy(id = "${account.id}:$serverId", shadMessageId = serverId, status = MessageStatus.SENT)
+            db.messageDao().upsert(sent)
+            db.chatDao().upsert(chat.copy(lastMessage = text, lastMessageAt = sent.timestamp, lastMessageStatus = MessageStatus.SENT))
+            AppResult.Ok(sent)
+        } catch (e: ShadException) {
+            db.messageDao().setStatus(local.id, MessageStatus.FAILED)
+            AppResult.Err(e.message ?: "ارسال ناموفق بود.")
+        }
+    }
+
+    suspend fun deleteMessage(message: Message): AppResult<Unit> {
+        val account = db.accountDao().byId(message.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        val chat = db.chatDao().byId(message.chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        return try {
+            accounts.clientFor(account).deleteMessages(chat.shadGuid, listOf(message.shadMessageId))
+            db.messageDao().markDeleted(message.id)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "حذف ناموفق بود.")
+        }
+    }
+
+    suspend fun editMessage(message: Message, newText: String): AppResult<Unit> {
+        val account = db.accountDao().byId(message.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        val chat = db.chatDao().byId(message.chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        return try {
+            accounts.clientFor(account).editMessage(chat.shadGuid, message.shadMessageId, newText)
+            db.messageDao().setText(message.id, newText)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "ویرایش پشتیبانی نمی‌شود.")
+        }
+    }
+
+    suspend fun forwardMessage(message: Message, toChatId: String): AppResult<Unit> {
+        val account = db.accountDao().byId(message.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        val from = db.chatDao().byId(message.chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        val to = db.chatDao().byId(toChatId) ?: return AppResult.Err("مقصد یافت نشد.")
+        if (to.accountId != account.id) {
+            return AppResult.Err("بازنشر فقط بین گفتگوهای همان حساب ممکن است.")
+        }
+        return try {
+            accounts.clientFor(account).forwardMessage(from.shadGuid, message.shadMessageId, to.shadGuid)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "بازنشر ناموفق بود.")
+        }
+    }
+
+    private fun mapType(raw: String): MessageType = when (raw.lowercase()) {
+        "image", "photo" -> MessageType.IMAGE
+        "video" -> MessageType.VIDEO
+        "voice" -> MessageType.VOICE
+        "audio" -> MessageType.AUDIO
+        "document", "file" -> MessageType.DOCUMENT
+        "sticker" -> MessageType.STICKER
+        "location" -> MessageType.LOCATION
+        else -> MessageType.TEXT
+    }
+}
