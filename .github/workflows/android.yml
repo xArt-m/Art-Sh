@@ -32,7 +32,15 @@ jobs:
         if: ${{ inputs.probe_shad }}
         run: |
           python3 -m pip install cryptography
-          python3 tools/shad_probe.py
+          python3 tools/shad_probe.py 2>&1 | tee probe-output.txt
+          cat probe-output.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.probe_shad && always() }}
+        continue-on-error: true
+        with:
+          name: shad-probe-output
+          path: probe-output.txt
+          if-no-files-found: ignore
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

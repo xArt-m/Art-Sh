@@ -39,7 +39,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.xart.sh.manager.core.TelegramThemeParser
-import com.xart.sh.manager.ui.screens.LocalApp
+import com.xart.sh.manager.ui.components.LocalApp
 import com.xart.sh.manager.ui.theme.Palette
 import com.xart.sh.manager.ui.theme.toPalette
 import kotlinx.coroutines.Dispatchers
