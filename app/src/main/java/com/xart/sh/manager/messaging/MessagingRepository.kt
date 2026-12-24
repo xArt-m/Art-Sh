@@ -207,6 +207,48 @@ class MessagingRepository(
         }
     }
 
+    suspend fun setMuted(chatId: String, muted: Boolean) {
+        val chat = db.chatDao().byId(chatId) ?: return
+        db.chatDao().upsert(chat.copy(isMuted = muted))
+    }
+
+    suspend fun sendFile(
+        chatId: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        caption: String = ""
+    ): AppResult<Unit> {
+        val chat = db.chatDao().byId(chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        val account = db.accountDao().byId(chat.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        if (bytes.size > 100 * 1024 * 1024) return AppResult.Err("حجم فایل بیش از حد مجاز شاد (۱۰۰ مگابایت) است.")
+        return try {
+            val client = accounts.clientFor(account)
+            val meta = client.uploadFile(bytes, fileName, mimeType)
+            client.sendFile(chat.shadGuid, meta, caption)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err(e.message ?: "ارسال فایل ناموفق بود.")
+        }
+    }
+
+    suspend fun downloadMessageFile(message: Message): ByteArray? {
+        val account = db.accountDao().byId(message.accountId) ?: return null
+        if (message.fileId.isBlank()) return null
+        return try {
+            accounts.clientFor(account).downloadFile(
+                com.xart.sh.manager.shad.ShadFileMeta(
+                    fileId = message.fileId,
+                    fileName = message.fileName,
+                    mimeType = message.mimeType,
+                    size = message.fileSize
+                )
+            )
+        } catch (e: ShadException) {
+            null
+        }
+    }
+
     private fun mapType(raw: String): MessageType = when (raw.lowercase()) {
         "image", "photo" -> MessageType.IMAGE
         "video" -> MessageType.VIDEO

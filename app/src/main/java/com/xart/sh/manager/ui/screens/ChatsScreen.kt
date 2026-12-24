@@ -1,7 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.xart.sh.manager.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -208,15 +212,17 @@ fun ChatsScreen(
                         singleLine = true
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip("همه", filter == ChatFilter.ALL) { filter = ChatFilter.ALL }
-                    FilterChip("خوانده‌نشده", filter == ChatFilter.UNREAD) { filter = ChatFilter.UNREAD }
-                }
+                SegmentedTabs(
+                    selected = if (filter == ChatFilter.UNREAD) 3 else 0,
+                    onSelect = { idx ->
+                        when (idx) {
+                            0 -> filter = ChatFilter.ALL
+                            1 -> onOpenArchive(Archive.ONE)
+                            2 -> onOpenArchive(Archive.TWO)
+                            else -> filter = ChatFilter.UNREAD
+                        }
+                    }
+                )
             }
         }
     ) { padding ->
@@ -260,20 +266,37 @@ fun ChatsScreen(
 }
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
+private fun SegmentedTabs(selected: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("تمامی گفتگوها", "بایگانی ۱", "بایگانی ۲", "خوانده‌نشده")
+    Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) XArtColors.Accent else XArtColors.Surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(XArtColors.Surface2.copy(alpha = 0.55f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = label,
-            color = if (selected) Color.White else XArtColors.Text2,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-        )
+        labels.forEachIndexed { idx, label ->
+            val isSel = idx == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isSel) XArtColors.Accent.copy(alpha = 0.28f) else Color.Transparent)
+                    .clickable { onSelect(idx) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (isSel) XArtColors.Accent else XArtColors.Text2,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -288,11 +311,32 @@ private fun ChatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = { menu = true })
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 54)
+        Box {
+            Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 54)
+            if (account != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-2).dp, y = 2.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(com.xart.sh.manager.ui.components.avatarColor(account.id))
+                        .border(2.dp, XArtColors.Bg, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = (account.displayName.ifBlank { account.phone }).trim().firstOrNull()?.uppercase() ?: "?",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -354,15 +398,8 @@ private fun ChatRow(
                     }
                 }
             }
-            if (account != null) {
-                Spacer(Modifier.height(4.dp))
-                AccountBadge(label = account.displayName.ifBlank { account.phone })
-            }
         }
         Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = null, tint = XArtColors.Text2)
-            }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("انتقال به بایگانی ۱") }, onClick = { menu = false; onArchive(Archive.ONE) })
                 DropdownMenuItem(text = { Text("انتقال به بایگانی ۲") }, onClick = { menu = false; onArchive(Archive.TWO) })

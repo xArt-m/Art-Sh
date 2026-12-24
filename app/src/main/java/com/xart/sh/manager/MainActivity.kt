@@ -5,6 +5,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Person
@@ -118,32 +136,73 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     Scaffold(
         containerColor = XArtColors.Bg,
         bottomBar = {
-            NavigationBar(containerColor = XArtColors.Header) {
-                TABS.forEach { tab ->
-                    val selected = tabSelected(tab)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } },
-                        icon = {
-                            Icon(
-                                when (tab) {
-                                    "chats" -> Icons.Filled.Chat
-                                    "accounts" -> Icons.Filled.Person
-                                    else -> Icons.Filled.Settings
-                                },
-                                contentDescription = null
-                            )
-                        },
-                        label = {
-                            Text(
-                                when (tab) {
-                                    "chats" -> stringResource(com.xart.sh.manager.R.string.tab_chats)
-                                    "accounts" -> stringResource(com.xart.sh.manager.R.string.tab_accounts)
-                                    else -> stringResource(com.xart.sh.manager.R.string.tab_settings)
+            // Floating pill tab bar (Telegram-style, as in the reference photos).
+            val accounts by app.container.accountManager.observeAccounts()
+                .collectAsState(initial = emptyList())
+            val activeAccount = accounts.firstOrNull { it.isActive } ?: accounts.firstOrNull()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(XArtColors.Surface.copy(alpha = 0.94f))
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TABS.forEach { tab ->
+                        val selected = tabSelected(tab)
+                        val label = stringResource(
+                            when (tab) {
+                                "chats" -> com.xart.sh.manager.R.string.tab_chats
+                                "accounts" -> com.xart.sh.manager.R.string.tab_accounts
+                                else -> com.xart.sh.manager.R.string.tab_settings
+                            }
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(if (selected) XArtColors.Accent.copy(alpha = 0.22f) else Color.Transparent)
+                                .clickable { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } }
+                                .padding(vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (tab == "accounts" && activeAccount != null) {
+                                val letter = (activeAccount.displayName.ifBlank { activeAccount.phone })
+                                    .trim().firstOrNull()?.uppercase() ?: "?"
+                                Box(
+                                    modifier = Modifier.size(26.dp).clip(CircleShape)
+                                        .background(XArtColors.Accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(letter, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
+                            } else {
+                                Icon(
+                                    when (tab) {
+                                        "chats" -> Icons.Filled.Chat
+                                        "accounts" -> Icons.Filled.Person
+                                        else -> Icons.Filled.Settings
+                                    },
+                                    contentDescription = null,
+                                    tint = if (selected) XArtColors.Accent else XArtColors.Text2,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                label,
+                                color = if (selected) XArtColors.Accent else XArtColors.Text2,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -196,7 +255,15 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                 )
             }
             composable("myProfile") {
-                MyProfileScreen(onBack = { nav.popBackStack() })
+                MyProfileScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenSettings = {
+                        nav.navigate("settings") { popUpTo("chats") { saveState = true }; restoreState = true }
+                    },
+                    onAddAccount = {
+                        nav.navigate("accounts") { popUpTo("chats") { saveState = true }; restoreState = true }
+                    }
+                )
             }
             composable(
                 "archive/{archive}",

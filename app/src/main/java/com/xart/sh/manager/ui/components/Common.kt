@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,7 +55,8 @@ fun Avatar(
     seed: String,
     modifier: Modifier = Modifier,
     size: Int = 52,
-    online: Boolean = false
+    online: Boolean = false,
+    ring: Boolean = false
 ) {
     val initial = name.trim().firstOrNull()?.uppercase() ?: "?"
     Box(modifier = modifier.size(size.dp)) {
@@ -62,7 +64,8 @@ fun Avatar(
             modifier = Modifier
                 .size(size.dp)
                 .clip(CircleShape)
-                .background(avatarColor(seed)),
+                .background(avatarColor(seed))
+                .then(if (ring) Modifier.border(2.dp, XArtColors.Accent, CircleShape) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             Text(

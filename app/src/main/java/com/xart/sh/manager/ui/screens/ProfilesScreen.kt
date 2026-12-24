@@ -1,6 +1,13 @@
 package com.xart.sh.manager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +88,7 @@ fun ContactProfileScreen(chatId: String, onBack: () -> Unit, onOpenChat: (String
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Avatar(name = chat?.title ?: "؟", seed = chatId, online = chat?.isOnline == true, size = 110)
+            Avatar(name = chat?.title ?: "؟", seed = chatId, online = chat?.isOnline == true, size = 110, ring = true)
             Spacer(Modifier.height(14.dp))
             Text(chat?.title ?: "…", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
             Text(
@@ -122,7 +129,7 @@ fun ContactProfileScreen(chatId: String, onBack: () -> Unit, onOpenChat: (String
                     onBack()
                 }) { Text("بایگانی ۱") }
                 Button(onClick = {
-                    scope.launch { app.container.messaging.moveToArchive(chatId, Archive.ONE) }
+                    scope.launch { app.container.messaging.moveToArchive(chatId, Archive.TWO) }
                     onBack()
                 }) { Text("بایگانی ۲") }
             }
@@ -133,35 +140,52 @@ fun ContactProfileScreen(chatId: String, onBack: () -> Unit, onOpenChat: (String
 @Composable
 private fun ProfileRow(label: String, value: String, copyable: String? = null) {
     val context = LocalContext.current
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(XArtColors.Surface)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = XArtColors.Text2, fontSize = 12.sp)
-            Text(value, color = XArtColors.Text, fontSize = 15.sp)
-        }
-        if (copyable != null) {
-            IconButton(onClick = { copyToClipboard(context, DigitNormalizer.normalize(copyable)) }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "کپی", tint = XArtColors.Text2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, color = XArtColors.Text2, fontSize = 12.sp)
+                Text(value, color = XArtColors.Text, fontSize = 15.sp)
+            }
+            if (copyable != null) {
+                IconButton(onClick = { copyToClipboard(context, DigitNormalizer.normalize(copyable)) }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "کپی", tint = XArtColors.Text2)
+                }
             }
         }
     }
-    Spacer(Modifier.height(2.dp))
 }
 
 /**
  * My Profile: the operator's personal profile for the currently selected
- * Shad account. Completely separate from Contact Profile and Settings.
+ * Shad account, with quick account switching (Telegram-style switcher)
+ * and shortcuts to app Settings / add-account. Completely separate from
+ * Contact Profile and Application Settings.
  */
 @Composable
-fun MyProfileScreen(onBack: () -> Unit) {
+fun MyProfileScreen(
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onAddAccount: () -> Unit = {}
+) {
     val app = LocalApp()
+    val scope = rememberCoroutineScope()
     val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
     val active = accounts.firstOrNull { it.isActive } ?: accounts.firstOrNull()
+
+    fun statusFa(s: com.xart.sh.manager.data.AccountStatus): String = when (s) {
+        com.xart.sh.manager.data.AccountStatus.CONNECTED -> "متصل"
+        com.xart.sh.manager.data.AccountStatus.CONNECTING -> "در حال اتصال…"
+        com.xart.sh.manager.data.AccountStatus.DISCONNECTED -> "قطع"
+        com.xart.sh.manager.data.AccountStatus.ERROR -> "خطا در اتصال"
+        com.xart.sh.manager.data.AccountStatus.LOGGING_IN -> "در حال ورود…"
+    }
 
     Scaffold(
         containerColor = XArtColors.Bg,
@@ -182,18 +206,19 @@ fun MyProfileScreen(onBack: () -> Unit) {
             return@Scaffold
         }
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Avatar(name = active.displayName.ifBlank { active.phone }, seed = active.id, size = 110)
+            Avatar(name = active.displayName.ifBlank { active.phone }, seed = active.id, size = 110, ring = true)
             Spacer(Modifier.height(14.dp))
             Text(active.displayName.ifBlank { active.phone }, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
             Text(
-                text = when (active.status) {
-                    com.xart.sh.manager.data.AccountStatus.CONNECTED -> "متصل"
-                    else -> "قطع"
-                },
-                color = XArtColors.Text2,
+                text = statusFa(active.status),
+                color = if (active.status == com.xart.sh.manager.data.AccountStatus.CONNECTED) XArtColors.Online else XArtColors.Text2,
                 fontSize = 13.sp
             )
             Spacer(Modifier.height(22.dp))
@@ -201,13 +226,67 @@ fun MyProfileScreen(onBack: () -> Unit) {
             ProfileRow("نام کاربری", active.username.ifBlank { "—" })
             ProfileRow("شناسه شاد", active.userGuid.ifBlank { "—" }, copyable = active.userGuid.ifBlank { null })
             ProfileRow("شماره تلفن", DigitNormalizer.normalizePhone(active.phone), copyable = active.phone)
-            ProfileRow("وضعیت حساب", active.status.name)
-            Spacer(Modifier.height(8.dp))
+            ProfileRow("وضعیت حساب", statusFa(active.status))
+            Spacer(Modifier.height(18.dp))
             Text(
-                "برای مشاهده پروفایل حساب دیگر، از بخش حساب‌ها حساب فعال را تغییر دهید.",
-                color = XArtColors.Text2,
-                fontSize = 12.sp
+                "حساب‌های من",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = XArtColors.Text,
+                modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(8.dp))
+            accounts.forEach { acc ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(XArtColors.Surface)
+                        .clickable {
+                            scope.launch { app.container.accountManager.setActive(acc.id) }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(name = acc.displayName.ifBlank { acc.phone }, seed = acc.id, size = 48)
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(
+                            text = acc.displayName.ifBlank { acc.phone },
+                            color = XArtColors.Text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = DigitNormalizer.normalizePhone(acc.phone),
+                            color = XArtColors.Text2,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (acc.isActive) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "حساب فعال", tint = XArtColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onAddAccount, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("افزودن حساب")
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = XArtColors.Surface2,
+                    contentColor = XArtColors.Text
+                )
+            ) {
+                Icon(Icons.Filled.Settings, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("تنظیمات برنامه")
+            }
         }
     }
 }

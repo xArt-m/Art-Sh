@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +69,7 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
     var showLogin by remember { mutableStateOf(false) }
+    var showSwitcher by remember { mutableStateOf(false) }
     var toRemove by remember { mutableStateOf<ShadAccount?>(null) }
 
     Scaffold(
@@ -85,6 +88,7 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
             ) {
                 Text("حساب‌ها", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showSwitcher = true }) { Text("سوئیچ حساب") }
                 TextButton(onClick = onOpenMyProfile) { Text("پروفایل من") }
             }
             if (accounts.isEmpty()) {
@@ -111,6 +115,52 @@ fun AccountsScreen(onOpenMyProfile: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+
+    if (showSwitcher) {
+        ModalBottomSheet(onDismissRequest = { showSwitcher = false }, sheetState = rememberModalBottomSheetState()) {
+            Text("تغییر حساب", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(16.dp))
+            accounts.forEach { acc ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showSwitcher = false
+                            scope.launch {
+                                app.container.accountManager.setActive(acc.id)
+                                snackbar.showSnackbar("حساب فعال تغییر کرد")
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(name = acc.displayName.ifBlank { acc.phone }, seed = acc.id, size = 48)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = acc.displayName.ifBlank { acc.phone },
+                            color = XArtColors.Text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = DigitNormalizer.normalizePhone(acc.phone),
+                            color = XArtColors.Text2,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (acc.isActive) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "حساب فعال", tint = XArtColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            TextButton(onClick = { showSwitcher = false; showLogin = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = XArtColors.Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("افزودن حساب جدید", color = XArtColors.Accent)
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 

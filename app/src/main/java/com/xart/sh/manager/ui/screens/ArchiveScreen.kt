@@ -1,6 +1,10 @@
 package com.xart.sh.manager.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,14 +57,20 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
     Scaffold(
         containerColor = XArtColors.Bg,
         topBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت", tint = XArtColors.Text)
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(XArtColors.Surface.copy(alpha = 0.97f))
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت", tint = XArtColors.Text)
+                    }
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = XArtColors.Text)
                 }
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = XArtColors.Text)
             }
         }
     ) { padding ->
@@ -72,7 +82,10 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
                     items(chats, key = { it.id }) { chat ->
                         var menu by remember { mutableStateOf(false) }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenChat(chat.id) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Avatar(name = chat.title, seed = chat.id, size = 50)
@@ -87,7 +100,7 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
                             }
                             Box {
                                 IconButton(onClick = { menu = true }) {
-                                    Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = XArtColors.Text2)
+                                    Icon(Icons.Filled.MoreVert, contentDescription = null, tint = XArtColors.Text2)
                                 }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(

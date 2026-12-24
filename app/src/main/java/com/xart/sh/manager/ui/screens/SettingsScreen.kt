@@ -1,9 +1,14 @@
 package com.xart.sh.manager.ui.screens
 
 import androidx.compose.foundation.background
+import com.xart.sh.manager.ui.components.Avatar
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +148,38 @@ fun SettingsScreen(
                 "main" -> {
                     Text("تنظیمات", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = XArtColors.Text)
                     Spacer(Modifier.height(14.dp))
+                    val settingsAccounts by app.container.accountManager.observeAccounts()
+                        .collectAsState(initial = emptyList())
+                    val activeAcc = settingsAccounts.firstOrNull { it.isActive } ?: settingsAccounts.firstOrNull()
+                    if (activeAcc != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(XArtColors.Surface)
+                                .clickable { onOpenMyProfile() }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Avatar(name = activeAcc.displayName.ifBlank { activeAcc.phone }, seed = activeAcc.id, size = 52)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeAcc.displayName.ifBlank { activeAcc.phone },
+                                    color = XArtColors.Text,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = DigitNormalizer.normalizePhone(activeAcc.phone),
+                                    color = XArtColors.Text2,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = XArtColors.Text2)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                     SettingsHeader("حساب")
                     SettingsRow("پروفایل من") { onOpenMyProfile() }
                     SettingsRow("مدیریت حساب‌ها") { onOpenAccounts() }
@@ -249,7 +286,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "فایل‌های تم تلگرام اندروید (.attheme) و دسکتاپ (.tdesktop-theme) پشتیبانی می‌شوند و روی همه بخش‌های برنامه — نوار بالا، لیست گفتگوها، پس‌زمینه چت و حباب‌های پیام — اعمال می‌شوند.",
+                        "فایل‌های تم تلگرام اندروید (.attheme) و دسکتاپ (.tdesktop-theme) پشتیبانی می‌شوند و روی همه بخش‌های برنامه — نوار بالا، لیست گفتگوها، پس‌زمینه چت و حباب‌های پیام — اعمال می‌شوند. همچنین در گفتگوی «پیام‌های ذخیره‌شده» روی پیام حاوی فایل .attheme بزنید تا تم با یک لمس روی کل برنامه اعمال شود.",
                         color = XArtColors.Text2,
                         fontSize = 12.sp
                     )

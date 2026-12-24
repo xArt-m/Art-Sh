@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher background: deep navy-to-teal gradient (Telegram-night inspired). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#0B2A4A"
+        android:centerColor="#0E5A8A"
+        android:endColor="#17A2B8"
+        android:angle="315" />
+</shape>
