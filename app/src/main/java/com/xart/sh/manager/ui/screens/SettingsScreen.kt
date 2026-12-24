@@ -35,12 +35,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.LocalContext
 import com.xart.sh.manager.core.DigitNormalizer
+import com.xart.sh.manager.core.TelegramThemeParser
 import com.xart.sh.manager.data.PhoneReply
 import com.xart.sh.manager.data.QuickMessage
 import com.xart.sh.manager.ui.theme.AppTheme
 import com.xart.sh.manager.ui.theme.XArtColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -61,9 +72,64 @@ fun SettingsScreen(
 ) {
     val app = LocalApp()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var page by remember { mutableStateOf("main") }
-    var notificationsOn by remember { mutableStateOf(true) }
-    var previewOn by remember { mutableStateOf(true) }
+    val notificationsOn by app.container.prefs.notifications.collectAsState(initial = true)
+    val previewOn by app.container.prefs.notificationPreview.collectAsState(initial = true)
+    val language by app.container.prefs.language.collectAsState(initial = "fa")
+    val customThemeName by app.container.prefs.customThemeName.collectAsState(initial = null)
+    var themeMsg by remember { mutableStateOf<String?>(null) }
+
+    fun openSupport() {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/idofss"))
+            )
+        }.onFailure {
+            Toast.makeText(context, "مرورگری برای باز کردن لینک پیدا نشد", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun queryDisplayName(uri: Uri): String {
+        var name = "theme.attheme"
+        runCatching {
+            context.contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.let { name = it }
+            }
+        }
+        return name
+    }
+
+    // Telegram theme import (.attheme / .tdesktop-theme): read bytes, parse,
+    // store in internal storage, then activate as AppTheme.CUSTOM.
+    val themeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val displayName = queryDisplayName(uri)
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.readBytes()
+                    }.getOrNull()
+                }
+                if (bytes == null) {
+                    themeMsg = "خواندن فایل تم ناموفق بود."
+                } else {
+                    val parsed = TelegramThemeParser.parse(bytes, displayName)
+                    if (parsed == null || parsed.colors.isEmpty()) {
+                        themeMsg = "این فایل یک تم معتبر تلگرام نیست."
+                    } else {
+                        app.container.prefs.importCustomTheme(bytes, displayName)
+                        app.container.prefs.setTheme(AppTheme.CUSTOM)
+                        themeMsg = "تم «${parsed.name}» با ${parsed.colors.size} رنگ اعمال شد."
+                    }
+                }
+            }
+        }
+    }
 
     Scaffold(containerColor = XArtColors.Bg) { padding ->
         Column(
@@ -91,7 +157,12 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("اعلان پیام‌ها", color = XArtColors.Text, modifier = Modifier.weight(1f))
-                        Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
+                        Switch(
+                            checked = notificationsOn,
+                            onCheckedChange = {
+                                scope.launch { app.container.prefs.setNotifications(it) }
+                            }
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().background(XArtColors.Surface).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -108,19 +179,26 @@ fun SettingsScreen(
                     SettingsRow("رمزهای تأیید دومرحله‌ای ذخیره‌شده") { page = "vault" }
                     Spacer(Modifier.height(10.dp))
                     SettingsHeader("برنامه")
-                    SettingsRow("پوسته: ${when (theme) { AppTheme.DARK -> "تیره"; AppTheme.LIGHT -> "روشن"; AppTheme.SYSTEM -> "سیستم" }}") {
-                        onThemeChange(
-                            when (theme) {
-                                AppTheme.DARK -> AppTheme.LIGHT
-                                AppTheme.LIGHT -> AppTheme.SYSTEM
-                                AppTheme.SYSTEM -> AppTheme.DARK
-                            }
-                        )
+                    SettingsRow(
+                        "پوسته: " + if (theme == AppTheme.CUSTOM) {
+                            customThemeName ?: AppTheme.CUSTOM.labelFa
+                        } else {
+                            theme.labelFa
+                        }
+                    ) { page = "theme" }
+                    SettingsRow("زبان: ${languageLabel(language)}") {
+                        val next = when (language) {
+                            "fa" -> "en"; "en" -> "ar"; else -> "fa"
+                        }
+                        scope.launch { app.container.prefs.setLanguage(next) }
                     }
-                    SettingsRow("زبان: فارسی") { }
                     SettingsRow("مدیریت حافظه پنهان") {
                         scope.launch { app.container.db.clearAllTables() }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("پشتیبانی")
+                    SettingsRow("پشتیبانی و سوالات (@idofss)") { openSupport() }
+                    SettingsRow("قوانین و مقررات (@idofss)") { openSupport() }
                     Spacer(Modifier.height(10.dp))
                     SettingsHeader("درباره")
                     SettingsRow("xArt Sh — نسخه ۱.۰۵") { page = "about" }
@@ -137,10 +215,49 @@ fun SettingsScreen(
                     BackRow("رمزهای تأیید دومرحله‌ای") { page = "main" }
                     TwoStepVaultEditor()
                 }
+                "theme" -> {
+                    BackRow("پوسته و تم") { page = "main" }
+                    SettingsHeader("تم‌های داخلی تلگرام")
+                    AppTheme.entries.filter { it != AppTheme.CUSTOM }.forEach { preset ->
+                        ThemePresetRow(
+                            label = preset.labelFa,
+                            selected = theme == preset,
+                            onClick = { onThemeChange(preset) }
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsHeader("تم تلگرام سفارشی")
+                    if (customThemeName != null) {
+                        ThemePresetRow(
+                            label = customThemeName ?: "تم سفارشی",
+                            selected = theme == AppTheme.CUSTOM,
+                            onClick = { onThemeChange(AppTheme.CUSTOM) }
+                        )
+                        SettingsRow("حذف تم سفارشی واردشده") {
+                            scope.launch {
+                                app.container.prefs.clearCustomTheme()
+                                themeMsg = "تم سفارشی حذف شد."
+                            }
+                        }
+                    }
+                    SettingsRow("وارد کردن فایل تم تلگرام (.attheme)") {
+                        themeLauncher.launch(arrayOf("*/*"))
+                    }
+                    if (themeMsg != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(themeMsg ?: "", color = XArtColors.Accent, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "فایل‌های تم تلگرام اندروید (.attheme) و دسکتاپ (.tdesktop-theme) پشتیبانی می‌شوند و روی همه بخش‌های برنامه — نوار بالا، لیست گفتگوها، پس‌زمینه چت و حباب‌های پیام — اعمال می‌شوند.",
+                        color = XArtColors.Text2,
+                        fontSize = 12.sp
+                    )
+                }
                 "about" -> {
                     BackRow("درباره xArt Sh") { page = "main" }
                     Text(
-                        "xArt Sh 1.05 (105)\nمدیریت یکپارچه حساب‌های شاد\n\nرابط کاربری با الهام از الگوهای طراحی تلگرام اندروید (GPL-2.0-or-later) بازطراحی شده است؛ این کدبیس مستقل است و هیچ اتصالی به سرورهای تلگرام ندارد.\nاتصال شاد از طریق IranLMS API v6 انجام می‌شود (غیررسمی، مستندات در API_DOCUMENTATION.md).",
+                        "xArt Sh 1.05 (105)\nمدیریت یکپارچه حساب‌های شاد\n\nرابط کاربری با الهام از الگوهای طراحی تلگرام اندروید (GPL-2.0-or-later) بازطراحی شده است؛ این کدبیس مستقل است و هیچ اتصالی به سرورهای تلگرام ندارد.\nفایل‌های تم تلگرام (.attheme) قابل وارد کردن و اعمال روی کل محیط برنامه هستند.\nاتصال شاد از طریق IranLMS API v6 انجام می‌شود (غیررسمی، مستندات در API_DOCUMENTATION.md).",
                         color = XArtColors.Text2,
                         fontSize = 14.sp
                     )
@@ -148,6 +265,31 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private fun languageLabel(code: String): String = when (code) {
+    "fa" -> "فارسی"
+    "en" -> "English"
+    "ar" -> "العربية"
+    else -> code
+}
+
+@Composable
+private fun ThemePresetRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(XArtColors.Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = XArtColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = "انتخاب‌شده", tint = XArtColors.Accent)
+        }
+    }
+    Spacer(Modifier.height(2.dp))
 }
 
 @Composable

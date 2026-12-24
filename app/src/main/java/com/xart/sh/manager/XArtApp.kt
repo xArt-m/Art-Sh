@@ -18,6 +18,7 @@ class AppContainer(context: Application) {
     val accountManager: AccountManager = AccountManager(db, secureStore, vault)
     val messaging: MessagingRepository = MessagingRepository(db, accountManager)
     val notifications: NotificationHelper = NotificationHelper(context)
+    val prefs: PreferencesStore = PreferencesStore(context)
 }
 
 class XArtApp : Application() {

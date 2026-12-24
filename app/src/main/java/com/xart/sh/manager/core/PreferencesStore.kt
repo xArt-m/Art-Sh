@@ -5,15 +5,20 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xart.sh.manager.ui.theme.AppTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.io.File
 
 private val Context.prefs: DataStore<Preferences> by preferencesDataStore(name = "xart-prefs")
 
-/** App-level preferences: theme, language, notification toggles. */
+/** App-level preferences: theme, language, notification toggles, custom Telegram theme. */
 class PreferencesStore(private val context: Context) {
 
     private object Keys {
@@ -21,12 +26,20 @@ class PreferencesStore(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("language")
         val NOTIFICATIONS = booleanPreferencesKey("notifications")
         val NOTIFICATION_PREVIEW = booleanPreferencesKey("notification_preview")
+        val CUSTOM_THEME_NAME = stringPreferencesKey("custom_theme_name")
+        val CUSTOM_THEME_VERSION = longPreferencesKey("custom_theme_version")
     }
+
+    private val customThemeFile: File
+        get() = File(context.filesDir, "custom_theme.attheme")
 
     val theme: Flow<AppTheme> = context.prefs.data.map { AppTheme.fromName(it[Keys.THEME]) }
     val language: Flow<String> = context.prefs.data.map { it[Keys.LANGUAGE] ?: "fa" }
     val notifications: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATIONS] ?: true }
     val notificationPreview: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATION_PREVIEW] ?: true }
+    val customThemeName: Flow<String?> = context.prefs.data.map { it[Keys.CUSTOM_THEME_NAME] }
+    val customThemeVersion: Flow<Long> =
+        context.prefs.data.map { it[Keys.CUSTOM_THEME_VERSION] ?: 0L }
 
     suspend fun setTheme(theme: AppTheme) {
         context.prefs.edit { it[Keys.THEME] = theme.name }
@@ -43,4 +56,43 @@ class PreferencesStore(private val context: Context) {
     suspend fun setNotificationPreview(on: Boolean) {
         context.prefs.edit { it[Keys.NOTIFICATION_PREVIEW] = on }
     }
+
+    /**
+     * Stores an imported Telegram theme file (raw bytes) in internal storage
+     * and bumps [customThemeVersion] so collectors re-parse and apply it.
+     * Call [setTheme] with [AppTheme.CUSTOM] afterwards to activate it.
+     */
+    suspend fun importCustomTheme(bytes: ByteArray, displayName: String) {
+        withContext(Dispatchers.IO) {
+            customThemeFile.writeBytes(bytes)
+        }
+        context.prefs.edit { p ->
+            p[Keys.CUSTOM_THEME_NAME] = displayName
+            p[Keys.CUSTOM_THEME_VERSION] = (p[Keys.CUSTOM_THEME_VERSION] ?: 0L) + 1
+        }
+    }
+
+    suspend fun loadCustomThemeBytes(): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val f = customThemeFile
+            if (f.exists() && f.length() > 0) f.readBytes() else null
+        }.getOrNull()
+    }
+
+    /** Removes the imported theme; if it was active, falls back to Telegram Dark. */
+    suspend fun clearCustomTheme() {
+        withContext(Dispatchers.IO) {
+            runCatching { customThemeFile.delete() }
+        }
+        context.prefs.edit { p ->
+            p.remove(Keys.CUSTOM_THEME_NAME)
+            p[Keys.CUSTOM_THEME_VERSION] = (p[Keys.CUSTOM_THEME_VERSION] ?: 0L) + 1
+            if (p[Keys.THEME] == AppTheme.CUSTOM.name) {
+                p[Keys.THEME] = AppTheme.TELEGRAM_DARK.name
+            }
+        }
+    }
+
+    suspend fun hasCustomTheme(): Boolean =
+        context.prefs.data.first()[Keys.CUSTOM_THEME_NAME] != null
 }

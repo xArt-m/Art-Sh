@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -67,10 +68,9 @@ import com.xart.sh.manager.ui.components.formatTime
 import com.xart.sh.manager.ui.theme.XArtColors
 import kotlinx.coroutines.launch
 
-// Groups/channels are intentionally not exposed: xArt Sh manages private
-// conversations only (per product spec). The enum keeps GROUPS/ARCHIVED
-// for data compatibility but no chip is shown for them.
-enum class ChatFilter { ALL, PERSONAL, GROUPS, UNREAD, ARCHIVED }
+// Groups/channels are not exposed anywhere in the UI: xArt Sh manages
+// private conversations only, so the inbox hard-filters them out below.
+enum class ChatFilter { ALL, UNREAD }
 
 /**
  * Main screen: unified inbox aggregating private conversations from ALL
@@ -90,7 +90,6 @@ fun ChatsScreen(
 
     val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
     val chats by app.container.messaging.observeChats(Archive.MAIN).collectAsState(initial = emptyList())
-    val searchResults by app.container.messaging.observeSearch("").collectAsState(initial = emptyList())
 
     var filter by remember { mutableStateOf(ChatFilter.ALL) }
     var query by remember { mutableStateOf("") }
@@ -98,19 +97,27 @@ fun ChatsScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
 
+    // Re-collects the search flow whenever the query changes.
+    val searchResults by produceState<List<Chat>>(
+        initialValue = emptyList(),
+        searching, query
+    ) {
+        if (searching && query.isNotBlank()) {
+            app.container.messaging.observeSearch(query).collect { value = it }
+        } else {
+            value = emptyList()
+        }
+    }
+
     val accountById = remember(accounts) { accounts.associateBy { it.id } }
     val anyConnected = accounts.any { it.status == AccountStatus.CONNECTED }
 
     val visible = remember(chats, filter, query, searching, searchResults) {
         val base = if (searching && query.isNotBlank()) searchResults else chats
-        base.filter {
-            when (filter) {
-                ChatFilter.ALL -> true
-                ChatFilter.PERSONAL -> !it.isGroup && !it.isChannel
-                ChatFilter.GROUPS -> it.isGroup || it.isChannel
-                ChatFilter.UNREAD -> it.unreadCount > 0
-                ChatFilter.ARCHIVED -> false // archives live on their own screens
-            }
+        base.filter { chat ->
+            // Private conversations only - groups/channels never appear.
+            !chat.isGroup && !chat.isChannel &&
+                (filter == ChatFilter.ALL || chat.unreadCount > 0)
         }
     }
 
@@ -118,7 +125,7 @@ fun ChatsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = XArtColors.Bg,
         topBar = {
-            Column(modifier = Modifier.background(XArtColors.Bg)) {
+            Column(modifier = Modifier.background(XArtColors.Header)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -208,8 +215,6 @@ fun ChatsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip("همه", filter == ChatFilter.ALL) { filter = ChatFilter.ALL }
-                    FilterChip("شخصی", filter == ChatFilter.PERSONAL) { filter = ChatFilter.PERSONAL }
-                    FilterChip("گروه‌ها", filter == ChatFilter.GROUPS) { filter = ChatFilter.GROUPS }
                     FilterChip("خوانده‌نشده", filter == ChatFilter.UNREAD) { filter = ChatFilter.UNREAD }
                 }
             }

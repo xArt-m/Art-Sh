@@ -17,9 +17,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.xart.sh.manager.core.TelegramThemeParser
 import com.xart.sh.manager.ui.screens.LocalApp
+import com.xart.sh.manager.ui.theme.Palette
+import com.xart.sh.manager.ui.theme.toPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -54,9 +61,29 @@ class MainActivity : ComponentActivity() {
             if (parts.size >= 2) "${parts[0]}:${parts[1]}" else null
         }
         setContent {
-            var theme by remember { mutableStateOf(AppTheme.DARK) }
-            XArtTheme(theme = theme) {
-                XArtNav(deepChatId = deepChatId)
+            val app = applicationContext as XArtApp
+            val theme by app.container.prefs.theme.collectAsState(initial = AppTheme.TELEGRAM_DARK)
+            val customName by app.container.prefs.customThemeName.collectAsState(initial = null)
+            val customVersion by app.container.prefs.customThemeVersion.collectAsState(initial = 0L)
+            // Parse the imported Telegram theme off the main thread whenever
+            // the custom theme becomes active or its file changes.
+            val customPalette by produceState<Palette?>(
+                initialValue = null,
+                theme, customVersion
+            ) {
+                value = if (theme == AppTheme.CUSTOM) {
+                    withContext(Dispatchers.IO) {
+                        app.container.prefs.loadCustomThemeBytes()?.let { bytes ->
+                            TelegramThemeParser.parse(bytes, customName ?: "theme.attheme")
+                                ?.toPalette()
+                        }
+                    }
+                } else {
+                    null
+                }
+            }
+            XArtTheme(theme = theme, custom = customPalette) {
+                XArtNav(deepChatId = deepChatId, theme = theme)
             }
         }
     }
@@ -70,16 +97,30 @@ class MainActivity : ComponentActivity() {
 private val TABS = listOf("chats", "accounts", "settings")
 
 @Composable
-private fun XArtNav(deepChatId: String?) {
+private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     val nav = rememberNavController()
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
     val start = if (deepChatId != null) "chat/$deepChatId" else "chats"
+    val backStack by nav.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route
+
+    fun tabSelected(tab: String): Boolean = when {
+        currentRoute == tab -> true
+        tab == "chats" && currentRoute != null &&
+            (currentRoute.startsWith("chat/") ||
+                currentRoute.startsWith("profile/") ||
+                currentRoute.startsWith("archive/")) -> true
+        tab == "settings" && currentRoute == "myProfile" -> true
+        else -> false
+    }
 
     Scaffold(
         containerColor = XArtColors.Bg,
         bottomBar = {
-            NavigationBar(containerColor = XArtColors.Surface) {
+            NavigationBar(containerColor = XArtColors.Header) {
                 TABS.forEach { tab ->
-                    val selected = tab == "chats" && (start == "chats")
+                    val selected = tabSelected(tab)
                     NavigationBarItem(
                         selected = selected,
                         onClick = { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } },
@@ -124,8 +165,10 @@ private fun XArtNav(deepChatId: String?) {
             }
             composable("settings") {
                 SettingsScreen(
-                    theme = AppTheme.DARK,
-                    onThemeChange = {},
+                    theme = theme,
+                    onThemeChange = { next ->
+                        scope.launch { app.container.prefs.setTheme(next) }
+                    },
                     onOpenMyProfile = { nav.navigate("myProfile") },
                     onOpenAccounts = { nav.navigate("accounts") }
                 )

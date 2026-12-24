@@ -126,12 +126,12 @@ fun ChatScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = XArtColors.Bg,
+        containerColor = XArtColors.ChatBg,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(XArtColors.Surface)
+                    .background(XArtColors.Header)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -459,7 +459,8 @@ private fun MessageBubble(
                             )
                             Text(
                                 text = message.replyToText,
-                                color = XArtColors.Text2,
+                                color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
+                                    .copy(alpha = 0.7f),
                                 fontSize = 12.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -469,17 +470,27 @@ private fun MessageBubble(
                     Spacer(Modifier.height(4.dp))
                 }
                 if (message.isDeleted) {
-                    Text("پیام حذف شد", color = XArtColors.Text2, fontSize = 13.sp)
+                    Text(
+                        "پیام حذف شد",
+                        color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
+                            .copy(alpha = 0.65f),
+                        fontSize = 13.sp
+                    )
                 } else {
                     PhoneAwareText(
                         text = message.text,
-                        color = XArtColors.Text,
+                        color = if (mine) XArtColors.OwnText else XArtColors.OtherText,
                         onPhoneTap = onPhoneTap
                     )
                 }
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatTime(message.timestamp), color = XArtColors.Text2, fontSize = 10.sp)
+                    Text(
+                        formatTime(message.timestamp),
+                        color = (if (mine) XArtColors.OwnText else XArtColors.OtherText)
+                            .copy(alpha = 0.6f),
+                        fontSize = 10.sp
+                    )
                     if (mine) {
                         Spacer(Modifier.width(4.dp))
                         Icon(
