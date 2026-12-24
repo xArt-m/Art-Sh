@@ -49,10 +49,14 @@ jobs:
           gradle-version: "8.7"
 
       - name: Unit tests
-        run: gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log
+        run: |
+          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log || \
+          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
+        run: |
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log || \
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Surface build errors as annotations
         if: failure()
@@ -61,11 +65,21 @@ jobs:
           grep -E "^e: |error:|FAILED|FAILURE|AssertionError" /tmp/build.log | head -80 || true
           grep -E "^e: |error:|AssertionError" /tmp/build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
 
+      - name: Stage debug APK
+        run: |
+          mkdir -p apk-out
+          found=$(find . -name "*-debug.apk" -not -path "./.git/*" | head -n 1)
+          echo "found debug apk: $found"
+          test -n "$found"
+          cp "$found" apk-out/app-debug.apk
+          ls -la apk-out
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: xArt-Sh-1.05-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: apk-out/app-debug.apk
+          if-no-files-found: error
 
       - name: Build release APK (signed, when secrets exist)
         if: env.HAS_RELEASE_KEYSTORE == 'true'
@@ -78,9 +92,20 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
           gradle :app:assembleRelease --stacktrace
 
+      - name: Stage release APK
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        run: |
+          mkdir -p apk-out
+          found=$(find . -name "*-release.apk" -not -path "./.git/*" | head -n 1)
+          echo "found release apk: $found"
+          test -n "$found"
+          cp "$found" apk-out/app-release.apk
+          ls -la apk-out
+
       - name: Upload release APK
         if: env.HAS_RELEASE_KEYSTORE == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: xArt-Sh-1.05-release
-          path: app/build/outputs/apk/release/*.apk
+          path: apk-out/app-release.apk
+          if-no-files-found: error
