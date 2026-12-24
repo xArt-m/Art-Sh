@@ -5,10 +5,17 @@ on:
     branches: [main, "arena/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish debug APK as a GitHub Release asset (direct download link)"
+        type: boolean
+        default: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 60
     env:
       # secrets context is not allowed in step `if:` expressions, so map the
@@ -90,6 +97,22 @@ jobs:
           name: xArt-Sh-1.05-debug
           path: apk-out/app-debug.apk
           if-no-files-found: warn
+
+      - name: Publish GitHub Release with APK
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="v1.05"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            TAG="v1.05-${GITHUB_RUN_ID}"
+          fi
+          gh release create "$TAG" apk-out/app-debug.apk \
+            --target "$GITHUB_SHA" \
+            --title "xArt Sh 1.05 — build ${GITHUB_RUN_NUMBER}" \
+            --notes "xArt Sh 1.05 debug APK built by GitHub Actions (unit tests passed). Install directly, or import any Telegram .attheme theme from Settings > Theme."
+          echo "Release published: $TAG"
 
       - name: Build release APK (signed, when secrets exist)
         if: env.HAS_RELEASE_KEYSTORE == 'true'
