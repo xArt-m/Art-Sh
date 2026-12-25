@@ -412,10 +412,10 @@ fun ChatScreen(
                             .clip(RoundedCornerShape(30.dp))
                             .background(XArtColors.Surface)
                         .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                             TgIcon(R.drawable.ic_ab_back, "بازگشت", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                         }
                         Row(
@@ -428,7 +428,7 @@ fun ChatScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box {
-                                Avatar(name = currentChat?.title ?: "؟", seed = chatId, online = currentChat?.isOnline == true, size = 42)
+                                Avatar(name = currentChat?.title ?: "؟", seed = chatId, online = currentChat?.isOnline == true, size = 38)
                                 account?.let { acc ->
                                     AccountAvatarBadge(
                                         accountName = acc.displayName.ifBlank { acc.phone },
@@ -442,8 +442,8 @@ fun ChatScreen(
                                 Text(
                                     text = currentChat?.title ?: "…",
                                     color = XArtColors.Text,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -456,15 +456,15 @@ fun ChatScreen(
                                         else -> "آخرین بازدید"
                                     },
                                     color = if (currentChat?.isOnline == true) Color(0xFF31C24B) else XArtColors.Text2,
-                                    fontSize = 12.sp
+                                    fontSize = 11.sp
                                 )
                             }
                         }
-                        IconButton(onClick = { searchOpen = true }) {
+                        IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(40.dp)) {
                             TgIcon(R.drawable.msg_search, "جستجو", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                         }
                         Box {
-                            IconButton(onClick = { headerMenu = true }) {
+                            IconButton(onClick = { headerMenu = true }, modifier = Modifier.size(40.dp)) {
                                 TgIcon(R.drawable.ic_ab_other, "منو", tint = XArtColors.Text, modifier = Modifier.size(24.dp))
                             }
                             DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
@@ -550,13 +550,13 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(XArtColors.Surface.copy(alpha = 0.96f))
                                 .clickable { showQuick = true },
@@ -569,12 +569,12 @@ fun ChatScreen(
                             onValueChange = { input = it },
                             placeholder = { Text("پیام…") },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(24.dp),
                             singleLine = false,
                             maxLines = 5,
                             colors = TextFieldDefaults.colors(
-                                focusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
-                                unfocusedContainerColor = XArtColors.Surface.copy(alpha = 0.96f),
+                                focusedContainerColor = XArtColors.Surface2.copy(alpha = 0.65f),
+                                unfocusedContainerColor = XArtColors.Surface2.copy(alpha = 0.65f),
                                 focusedIndicatorColor = Color.Transparent,
                                 unfocusedIndicatorColor = Color.Transparent
                             ),
@@ -610,7 +610,7 @@ fun ChatScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(XArtColors.Accent)
                                 .clickable {
@@ -652,8 +652,8 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items(rows, key = { row ->
                 when (row) {
@@ -960,7 +960,7 @@ private fun MessageBubble(
                         Brush.horizontalGradient(listOf(XArtColors.Accent, Color(0xFF64D2FF)))
                     ) else Modifier.background(XArtColors.OtherBubble)
                 )
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 11.dp, vertical = 6.dp)
         ) {
             Column {
                 if (!message.replyToText.isNullOrBlank()) {

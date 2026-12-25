@@ -158,6 +158,10 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     Scaffold(
         containerColor = Color.Transparent,
         bottomBar = {
+            // Tab bar only on top-level screens — inside a conversation or
+            // profile it disappears completely.
+            if (currentRoute == null || currentRoute == "chats" ||
+                currentRoute == "accounts" || currentRoute == "settings") {
             // Floating pill tab bar (Telegram-style, as in the reference photos).
             val accounts by app.container.accountManager.observeAccounts()
                 .collectAsState(initial = emptyList())
@@ -234,6 +238,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                         }
                     }
                 }
+            }
             }
         }
     ) { padding ->

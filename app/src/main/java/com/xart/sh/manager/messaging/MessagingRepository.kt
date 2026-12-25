@@ -53,6 +53,32 @@ class MessagingRepository(
 
     suspend fun restoreToMain(chatId: String) = moveToArchive(chatId, Archive.MAIN)
 
+    /** Batch archive move (multi-select). Local organization only. */
+    suspend fun moveChatsToArchive(chatIds: List<String>, archive: Int) {
+        for (id in chatIds) db.chatDao().setArchive(id, archive)
+    }
+
+    suspend fun setMuted(chatIds: List<String>, muted: Boolean) {
+        for (id in chatIds) {
+            val chat = db.chatDao().byId(id) ?: continue
+            db.chatDao().upsert(chat.copy(isMuted = muted))
+        }
+    }
+
+    suspend fun deleteConversations(chatIds: List<String>) {
+        for (id in chatIds) deleteConversation(id)
+    }
+
+    /** Batch mark-read: local instantly, server updates in parallel. */
+    suspend fun markReadBatch(chatIds: List<String>) {
+        coroutineScope {
+            val sem = Semaphore(5)
+            chatIds.map { id ->
+                async { sem.withPermit { runCatching { markRead(id) } } }
+            }.awaitAll()
+        }
+    }
+
     suspend fun deleteConversation(chatId: String) {
         db.messageDao().deleteByChat(chatId)
         db.chatDao().deleteById(chatId)

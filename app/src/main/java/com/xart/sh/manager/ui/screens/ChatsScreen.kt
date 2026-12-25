@@ -1,11 +1,6 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-
 package com.xart.sh.manager.ui.screens
 
-import com.xart.sh.manager.ui.components.EmptyState
-
-import com.xart.sh.manager.ui.components.LocalApp
-
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,12 +8,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,23 +23,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -53,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +60,8 @@ import com.xart.sh.manager.data.Chat
 import com.xart.sh.manager.data.MessageStatus
 import com.xart.sh.manager.ui.components.AccountAvatarBadge
 import com.xart.sh.manager.ui.components.Avatar
+import com.xart.sh.manager.ui.components.EmptyState
+import com.xart.sh.manager.ui.components.LocalApp
 import com.xart.sh.manager.ui.components.TgIcon
 import com.xart.sh.manager.ui.components.formatTime
 import com.xart.sh.manager.ui.theme.XArtColors
@@ -74,10 +71,11 @@ import kotlinx.coroutines.launch
 private enum class ChatFilter { ALL, UNREAD }
 
 /**
- * Unified inbox: private chats from every connected Shad account, with
- * Telegram-style header search, folder tabs (All / Archive 1 / Archive 2 /
- * Unread), per-account badges and long-press actions. Every row keeps its
- * owning account; opening a chat always routes through that account.
+ * Unified inbox (liquid-glass, compact).
+ *
+ * Long-press a row to enter selection mode: several chats can then be
+ * moved to Archive 1/2 together, muted/unmuted, marked read or deleted
+ * from the list in one go. Back closes selection mode.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,19 +88,9 @@ fun ChatsScreen(
     val scope = rememberCoroutineScope()
     var filter by remember { mutableStateOf(ChatFilter.ALL) }
     var query by remember { mutableStateOf("") }
-    var menuFor by remember { mutableStateOf<Chat?>(null) }
-    var confirmDelete by remember { mutableStateOf<Chat?>(null) }
-    var syncing by remember { mutableStateOf(false) }
-    fun syncNow() {
-        if (syncing) return
-        syncing = true
-        scope.launch {
-            try { app.container.messaging.syncAllAccounts() } finally { syncing = false }
-        }
-    }
-    LaunchedEffect(Unit) {
-        if (runCatching { app.container.messaging.needsSync() }.getOrDefault(false)) syncNow()
-    }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val selecting = selectedIds.isNotEmpty()
 
     val accounts by app.container.accountManager.observeAccounts()
         .collectAsState(initial = emptyList())
@@ -121,210 +109,262 @@ fun ChatsScreen(
             !chat.isGroup && !chat.isChannel &&
                 (query.isNotBlank() || filter == ChatFilter.ALL || chat.unreadCount > 0)
         }
+    val visibleIds = chats.map { it.id }
+    val allVisibleSelected = visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)
+    val selectedChats = chats.filter { it.id in selectedIds }
+
+    // ---- sync (auto on entry when stale + refresh button) ----
+    var syncing by remember { mutableStateOf(false) }
+    fun syncNow() {
+        if (syncing) return
+        syncing = true
+        scope.launch {
+            try { app.container.messaging.syncAllAccounts() } finally { syncing = false }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (runCatching { app.container.messaging.needsSync() }.getOrDefault(false)) syncNow()
+    }
+
+    fun toggle(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    fun runBatch(block: suspend (List<String>) -> Unit) {
+        val ids = selectedIds.toList()
+        if (ids.isEmpty()) return
+        scope.launch {
+            block(ids)
+            selectedIds = emptySet()
+        }
+    }
+
+    BackHandler(enabled = selecting) { selectedIds = emptySet() }
 
     Column(modifier = Modifier.fillMaxSize().background(XArtColors.Bg)) {
-        // ---- header: glass search pill + refresh ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(XArtColors.Surface2.copy(alpha = 0.6f))
-                .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TgIcon(R.drawable.msg_search, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text("جستجو", color = XArtColors.Text2, fontSize = 16.sp)
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    textStyle = TextStyle(color = XArtColors.Text, fontSize = 16.sp),
-                    cursorBrush = SolidColor(XArtColors.Accent),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { query = "" }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "پاک کردن", tint = XArtColors.Text2, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-
-            Spacer(Modifier.width(8.dp))
-            Box(
+        if (selecting) {
+            // ---- selection header ----
+            Row(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(XArtColors.Surface2.copy(alpha = 0.6f))
-                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), CircleShape)
-                    .clickable { syncNow() },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(XArtColors.Header)
+                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (syncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = XArtColors.Accent, strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(Icons.Filled.Refresh, contentDescription = "همگام‌سازی", tint = XArtColors.Text, modifier = Modifier.size(22.dp))
-                }
-            }
-        }
-
-        // ---- folder tabs ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(XArtColors.Surface)
-                .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FolderTab(
-                label = "تمامی گفتگوها",
-                selected = filter == ChatFilter.ALL && query.isBlank(),
-                count = 0,
-                modifier = Modifier.weight(1f)
-            ) { filter = ChatFilter.ALL }
-            FolderTab(
-                label = "بایگانی ۱",
-                selected = false,
-                count = 0,
-                modifier = Modifier.weight(1f)
-            ) { onOpenArchive(Archive.ONE) }
-            FolderTab(
-                label = "بایگانی ۲",
-                selected = false,
-                count = 0,
-                modifier = Modifier.weight(1f)
-            ) { onOpenArchive(Archive.TWO) }
-            FolderTab(
-                label = "خوانده‌نشده",
-                selected = filter == ChatFilter.UNREAD,
-                count = unreadTotal,
-                modifier = Modifier.weight(1f)
-            ) { filter = ChatFilter.UNREAD }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        if (chats.isEmpty()) {
-            if (accounts.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                IconButton(
+                    onClick = { selectedIds = emptySet() },
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Text("هنوز حسابی اضافه نشده است", color = XArtColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "یک حساب شاد اضافه کنید تا همه گفتگوهایتان اینجا جمع شود.",
-                        color = XArtColors.Text2,
-                        fontSize = 13.sp
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    TextButton(onClick = onOpenAccounts) { Text("افزودن حساب", color = XArtColors.Accent) }
+                    Icon(Icons.Filled.Close, contentDescription = "لغو انتخاب", tint = XArtColors.Text, modifier = Modifier.size(20.dp))
                 }
-            } else {
-                EmptyState(
-                    if (query.isNotBlank()) "چیزی یافت نشد" else "گفتگویی نیست",
-                    if (query.isNotBlank()) "با عبارت «$query» گفتگویی پیدا نشد." else "بعد از همگام‌سازی، گفتگوها اینجا نمایش داده می‌شوند."
+                Text(
+                    text = "${selectedIds.size} گفتگو انتخاب شده",
+                    color = XArtColors.Text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = {
+                    selectedIds = if (allVisibleSelected) emptySet() else visibleIds.toSet()
+                }) {
+                    Text(if (allVisibleSelected) "هیچ‌کدام" else "انتخاب همه", color = XArtColors.Accent, fontSize = 13.sp)
+                }
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp, top = 4.dp)) {
+            // ---- title row ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("گفتگوها", color = XArtColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    if (unreadTotal > 0) {
+                        Text("$unreadTotal خوانده‌نشده", color = XArtColors.Accent, fontSize = 12.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(XArtColors.Surface2.copy(alpha = 0.55f))
+                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), CircleShape)
+                        .clickable { syncNow() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = XArtColors.Accent, strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = "همگام‌سازی", tint = XArtColors.Text, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // ---- search pill ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(XArtColors.Surface2.copy(alpha = 0.55f))
+                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TgIcon(R.drawable.msg_search, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(9.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text("جستجو", color = XArtColors.Text2, fontSize = 15.sp)
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        textStyle = TextStyle(color = XArtColors.Text, fontSize = 15.sp),
+                        cursorBrush = SolidColor(XArtColors.Accent),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "پاک کردن", tint = XArtColors.Text2, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            // ---- folder tabs ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(XArtColors.Surface)
+                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                FolderTab("همه", filter == ChatFilter.ALL && query.isBlank(), 0, Modifier.weight(1f)) { filter = ChatFilter.ALL }
+                FolderTab("خوانده‌نشده", filter == ChatFilter.UNREAD, unreadTotal, Modifier.weight(1f)) { filter = ChatFilter.UNREAD }
+                FolderTab("بایگانی ۱", false, 0, Modifier.weight(1f)) { onOpenArchive(Archive.ONE) }
+                FolderTab("بایگانی ۲", false, 0, Modifier.weight(1f)) { onOpenArchive(Archive.TWO) }
+            }
+        }
+
+        // ---- list / empty states ----
+        if (chats.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (accounts.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("هنوز حسابی اضافه نشده است", color = XArtColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        Text("یک حساب شاد اضافه کنید تا همه گفتگوهایتان اینجا جمع شود.", color = XArtColors.Text2, fontSize = 13.sp)
+                        Spacer(Modifier.height(16.dp))
+                        TextButton(onClick = onOpenAccounts) { Text("افزودن حساب", color = XArtColors.Accent) }
+                    }
+                } else {
+                    EmptyState(
+                        if (query.isNotBlank()) "چیزی یافت نشد" else "گفتگویی نیست",
+                        if (query.isNotBlank()) "با عبارت «$query» گفتگویی پیدا نشد." else "بعد از همگام‌سازی، گفتگوها اینجا نمایش داده می‌شوند."
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 14.dp, top = 8.dp)
+            ) {
                 items(chats, key = { it.id }) { chat ->
+                    val isSel = chat.id in selectedIds
                     ChatRow(
                         chat = chat,
                         account = accountById[chat.accountId],
-                        onClick = { onOpenChat(chat.id) },
-                        onLongPress = { menuFor = chat }
+                        selected = isSel,
+                        selecting = selecting,
+                        onClick = { if (selecting) toggle(chat.id) else onOpenChat(chat.id) },
+                        onLongPress = {
+                            if (!selecting) selectedIds = setOf(chat.id) else toggle(chat.id)
+                        }
                     )
                 }
             }
         }
-    }
 
-    // ---- long-press actions sheet ----
-    if (menuFor != null) {
-        val chat = menuFor!!
-        val acc = accountById[chat.accountId]
-        ModalBottomSheet(
-            onDismissRequest = { menuFor = null },
-            sheetState = rememberModalBottomSheetState()
-        ) {
+        // ---- batch actions bar (selection mode) ----
+        if (selecting) {
+            val targetMuted = selectedChats.any { !it.isMuted }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(XArtColors.Header)
+                    .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Avatar(name = chat.title, seed = chat.id, size = 44)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(chat.title, color = XArtColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        acc?.let { "از طریق ${it.displayName.ifBlank { it.phone }}" } ?: "",
-                        color = XArtColors.Text2,
-                        fontSize = 12.sp
-                    )
+                BatchAction("بایگانی ۱", tint = XArtColors.Text, modifier = Modifier.weight(1f),
+                    onClick = { runBatch { ids -> app.container.messaging.moveChatsToArchive(ids, Archive.ONE) } }) {
+                    TgIcon(R.drawable.msg_archive, contentDescription = null, tint = XArtColors.Text, modifier = Modifier.size(22.dp))
+                }
+                BatchAction("بایگانی ۲", tint = XArtColors.Text, modifier = Modifier.weight(1f),
+                    onClick = { runBatch { ids -> app.container.messaging.moveChatsToArchive(ids, Archive.TWO) } }) {
+                    TgIcon(R.drawable.msg_archive, contentDescription = null, tint = XArtColors.Text, modifier = Modifier.size(22.dp))
+                }
+                BatchAction(if (targetMuted) "بی‌صدا" else "باصدا", tint = XArtColors.Text, modifier = Modifier.weight(1f),
+                    onClick = { runBatch { ids -> app.container.messaging.setMuted(ids, targetMuted) } }) {
+                    TgIcon(if (targetMuted) R.drawable.list_mute else R.drawable.list_unmute, contentDescription = null, tint = XArtColors.Text, modifier = Modifier.size(22.dp))
+                }
+                BatchAction("خوانده‌شده", tint = XArtColors.Text, modifier = Modifier.weight(1f),
+                    onClick = { runBatch { ids -> app.container.messaging.markReadBatch(ids) } }) {
+                    Icon(Icons.Filled.DoneAll, contentDescription = null, tint = XArtColors.Text, modifier = Modifier.size(22.dp))
+                }
+                BatchAction("حذف", tint = XArtColors.Danger, modifier = Modifier.weight(1f),
+                    onClick = { confirmDelete = true }) {
+                    TgIcon(R.drawable.msg_delete, contentDescription = null, tint = XArtColors.Danger, modifier = Modifier.size(22.dp))
                 }
             }
-            SheetAction(R.drawable.msg_archive, if (chat.isMuted) "با‌صدا کردن" else "بی‌صدا کردن") {
-                menuFor = null
-                scope.launch { app.container.messaging.setMuted(chat.id, !chat.isMuted) }
-            }
-            SheetAction(R.drawable.msg_archive, "انتقال به بایگانی ۱") {
-                menuFor = null
-                scope.launch { app.container.messaging.moveToArchive(chat.id, Archive.ONE) }
-            }
-            SheetAction(R.drawable.msg_archive, "انتقال به بایگانی ۲") {
-                menuFor = null
-                scope.launch { app.container.messaging.moveToArchive(chat.id, Archive.TWO) }
-            }
-            SheetAction(R.drawable.msg_delete, "حذف گفتگو از لیست") {
-                menuFor = null
-                confirmDelete = chat
-            }
-            Spacer(Modifier.height(20.dp))
         }
     }
 
-    if (confirmDelete != null) {
-        val chat = confirmDelete!!
+    // ---- batch delete confirmation ----
+    if (confirmDelete) {
         ModalBottomSheet(
-            onDismissRequest = { confirmDelete = null },
+            onDismissRequest = { confirmDelete = false },
             sheetState = rememberModalBottomSheetState()
         ) {
-            Text("حذف «${chat.title}» از لیست؟", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = XArtColors.Text, modifier = Modifier.padding(16.dp))
             Text(
-                "گفتگو فقط از این دستگاه حذف می‌شود؛ تاریخچه در شاد دست‌نخورده می‌ماند.",
-                color = XArtColors.Text2,
-                fontSize = 13.sp,
+                "حذف ${selectedIds.size} گفتگو از لیست؟",
+                fontWeight = FontWeight.Bold, fontSize = 16.sp, color = XArtColors.Text,
+                modifier = Modifier.padding(16.dp)
+            )
+            Text(
+                "گفتگوها فقط از این دستگاه حذف می‌شوند؛ تاریخچه در شاد دست‌نخورده می‌ماند.",
+                color = XArtColors.Text2, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(Modifier.height(10.dp))
             TextButton(
                 onClick = {
-                    confirmDelete = null
-                    scope.launch { app.container.messaging.deleteConversation(chat.id) }
+                    confirmDelete = false
+                    runBatch { ids -> app.container.messaging.deleteConversations(ids) }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("حذف از لیست", color = XArtColors.Danger) }
-            TextButton(onClick = { confirmDelete = null }, modifier = Modifier.fillMaxWidth()) {
-                Text("لغو", color = XArtColors.Text)
-            }
+            ) { Text("حذف", color = XArtColors.Danger) }
+            TextButton(
+                onClick = { confirmDelete = false },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("لغو", color = XArtColors.Text) }
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -340,10 +380,10 @@ private fun FolderTab(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (selected) Color.White else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -370,11 +410,23 @@ private fun FolderTab(
 }
 
 @Composable
-private fun SheetAction(iconRes: Int, label: String, tint: Color = XArtColors.Text, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        TgIcon(iconRes, contentDescription = null, tint = XArtColors.Text2, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = tint, modifier = Modifier.weight(1f))
+private fun BatchAction(
+    label: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        icon()
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = tint, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -382,22 +434,32 @@ private fun SheetAction(iconRes: Int, label: String, tint: Color = XArtColors.Te
 private fun ChatRow(
     chat: Chat,
     account: com.xart.sh.manager.data.ShadAccount?,
+    selected: Boolean,
+    selecting: Boolean,
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(XArtColors.Surface)
-            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(shape)
+            .background(
+                if (selected) XArtColors.Accent.copy(alpha = 0.16f) else XArtColors.Surface
+            )
+            .border(
+                1.dp,
+                if (selected) XArtColors.Accent.copy(alpha = 0.6f)
+                else XArtColors.Divider.copy(alpha = 0.35f),
+                shape
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 54)
+            Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 46)
             if (account != null) {
                 AccountAvatarBadge(
                     accountName = account.displayName.ifBlank { account.phone },
@@ -406,38 +468,38 @@ private fun ChatRow(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chat.isMuted) {
-                    TgIcon(R.drawable.list_mute, contentDescription = "بی‌صدا", tint = XArtColors.Text2, modifier = Modifier.size(16.dp))
+                    TgIcon(R.drawable.list_mute, contentDescription = "بی‌صدا", tint = XArtColors.Text2, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
                     text = chat.title,
                     color = XArtColors.Text,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chat.lastMessageStatus == MessageStatus.READ && chat.lastMessage.isNotBlank()) {
                     Icon(
                         Icons.Filled.DoneAll,
                         contentDescription = null,
                         tint = XArtColors.Accent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
                     text = chat.lastMessage.ifBlank { "—" },
                     color = XArtColors.Text2,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -445,21 +507,40 @@ private fun ChatRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = formatTime(chat.lastMessageAt),
-                color = if (chat.unreadCount > 0) XArtColors.Accent else XArtColors.Text2,
-                fontSize = 12.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            if (chat.unreadCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (chat.isMuted) XArtColors.Text2 else XArtColors.Accent)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text("${chat.unreadCount}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (selecting) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) XArtColors.Accent else Color.Transparent)
+                    .border(
+                        1.5.dp,
+                        if (selected) XArtColors.Accent else XArtColors.Text2.copy(alpha = 0.6f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                }
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formatTime(chat.lastMessageAt),
+                    color = if (chat.unreadCount > 0) XArtColors.Accent else XArtColors.Text2,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(5.dp))
+                if (chat.unreadCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (chat.isMuted) XArtColors.Text2 else XArtColors.Accent)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text("${chat.unreadCount}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
