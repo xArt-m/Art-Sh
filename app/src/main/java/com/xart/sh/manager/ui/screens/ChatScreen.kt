@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -401,18 +402,12 @@ fun ChatScreen(
                     }
                 }
             } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(30.dp))
-                            .background(XArtColors.Surface)
-                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .background(XArtColors.Header)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
@@ -550,19 +545,16 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(XArtColors.Header)
+                            .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(XArtColors.Surface.copy(alpha = 0.96f))
-                                .clickable { showQuick = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            TgIcon(R.drawable.input_smile, "ایموجی و پیام‌های آماده", tint = XArtColors.Text2, modifier = Modifier.size(26.dp))
+                        IconButton(onClick = { showQuick = true }, modifier = Modifier.size(42.dp)) {
+                            TgIcon(R.drawable.input_smile, "ایموجی و پیام‌های آماده", tint = XArtColors.Text2, modifier = Modifier.size(24.dp))
                         }
                         OutlinedTextField(
                             value = input,
@@ -573,8 +565,8 @@ fun ChatScreen(
                             singleLine = false,
                             maxLines = 5,
                             colors = TextFieldDefaults.colors(
-                                focusedContainerColor = XArtColors.Surface2.copy(alpha = 0.65f),
-                                unfocusedContainerColor = XArtColors.Surface2.copy(alpha = 0.65f),
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
                                 focusedIndicatorColor = Color.Transparent,
                                 unfocusedIndicatorColor = Color.Transparent
                             ),
@@ -610,7 +602,7 @@ fun ChatScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(XArtColors.Accent)
                                 .clickable {
@@ -947,20 +939,20 @@ private fun MessageBubble(
         Box(
             modifier = Modifier
                 .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .widthIn(max = 310.dp)
                 .clip(
                     RoundedCornerShape(
-                        topStart = 22.dp, topEnd = 22.dp,
-                        bottomStart = if (mine) 22.dp else 7.dp,
-                        bottomEnd = if (mine) 7.dp else 22.dp
+                        topStart = 18.dp, topEnd = 18.dp,
+                        bottomStart = if (mine) 18.dp else 4.dp,
+                        bottomEnd = if (mine) 4.dp else 18.dp
                     )
                 )
-                .border(1.dp, XArtColors.Divider.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
                 .then(
                     if (mine) Modifier.background(
-                        Brush.horizontalGradient(listOf(XArtColors.Accent, Color(0xFF64D2FF)))
+                        Brush.horizontalGradient(listOf(Color(0xFF2AABEE), Color(0xFF1B7FD4)))
                     ) else Modifier.background(XArtColors.OtherBubble)
                 )
-                .padding(horizontal = 11.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
         ) {
             Column {
                 if (!message.replyToText.isNullOrBlank()) {

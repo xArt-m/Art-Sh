@@ -62,10 +62,13 @@ data class Palette(
 private val PALETTES: Map<AppTheme, Palette> = mapOf(
     // Telegram "Default Dark": deep blue-black
     AppTheme.TELEGRAM_DARK to Palette(
-        bg = Color(0xFF0E1621), surface = Color(0xFF17212B), surface2 = Color(0xFF242F3D),
-        accent = Color(0xFF2AABEE), silver = Color(0xFFC7CEDA),
-        text = Color(0xFFEDF1F7), text2 = Color(0xFF7F91A4),
-        ownBubble = Color(0xFF2B5278), otherBubble = Color(0xFF182533),
+        bg = Color(0xCC0A0F1A), surface = Color(0xE6141D2E), surface2 = Color(0xFF1F2B40),
+        accent = Color(0xFF2AABEE), silver = Color(0xFFC9D4E3),
+        text = Color(0xFFFFFFFF), text2 = Color(0xFF7E8DA0),
+        ownBubble = Color(0xFF1C7FD1), otherBubble = Color(0xE6182334),
+        header = Color(0xD90D1524), chatBg = Color(0x990A0F1A),
+        ownText = Color.White, otherText = Color.White,
+        divider = Color(0x24FFFFFF),
         dark = true
     ),
     // Telegram "Arctic Blue"
@@ -87,13 +90,13 @@ private val PALETTES: Map<AppTheme, Palette> = mapOf(
     // "Liquid Glass" (iOS-style): always dark; translucent white surfaces
     // float over the gradient-glow backdrop drawn by MainActivity.
     AppTheme.GLASS to Palette(
-        bg = Color(0xB3070B16), surface = Color(0x14FFFFFF), surface2 = Color(0x26FFFFFF),
-        accent = Color(0xFF0A84FF), silver = Color(0xFFD1D1D6),
-        text = Color(0xFFFFFFFF), text2 = Color(0xA8FFFFFF),
-        ownBubble = Color(0xFF0A84FF), otherBubble = Color(0x1FFFFFFF),
-        header = Color(0x990B101E), chatBg = Color(0x66070B16),
+        bg = Color(0xCC0A0F1A), surface = Color(0xE6141D2E), surface2 = Color(0xFF1F2B40),
+        accent = Color(0xFF3390EC), silver = Color(0xFFC9D4E3),
+        text = Color(0xFFFFFFFF), text2 = Color(0xFF7E8DA0),
+        ownBubble = Color(0xFF1C7FD1), otherBubble = Color(0xE6182334),
+        header = Color(0xD90D1524), chatBg = Color(0x990A0F1A),
         ownText = Color.White, otherText = Color.White,
-        divider = Color(0x1FFFFFFF),
+        divider = Color(0x24FFFFFF),
         dark = true
     ),
     // Telegram "Blue" (light)

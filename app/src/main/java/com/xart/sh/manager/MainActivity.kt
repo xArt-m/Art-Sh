@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
@@ -162,7 +163,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             // profile it disappears completely.
             if (currentRoute == null || currentRoute == "chats" ||
                 currentRoute == "accounts" || currentRoute == "settings") {
-            // Floating pill tab bar (Telegram-style, as in the reference photos).
+            // Small floating tab bar — compact and centered (Telegram pattern).
             val accounts by app.container.accountManager.observeAccounts()
                 .collectAsState(initial = emptyList())
             val activeAccount = accounts.firstOrNull { it.isActive } ?: accounts.firstOrNull()
@@ -170,22 +171,22 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .shadow(
-                            elevation = 18.dp,
-                            shape = RoundedCornerShape(32.dp),
-                            ambientColor = Color.Black.copy(alpha = 0.45f),
-                            spotColor = Color.Black.copy(alpha = 0.45f)
+                            elevation = 16.dp,
+                            shape = RoundedCornerShape(28.dp),
+                            ambientColor = Color.Black.copy(alpha = 0.5f),
+                            spotColor = Color.Black.copy(alpha = 0.5f)
                         )
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(XArtColors.Surface2.copy(alpha = 0.55f))
-                        .border(1.dp, XArtColors.Divider.copy(alpha = 0.4f), RoundedCornerShape(32.dp))
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xD9101622))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TABS.forEach { tab ->
@@ -199,22 +200,22 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                         )
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(26.dp))
+                                .width(58.dp)
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(if (selected) Color.White else Color.Transparent)
                                 .clickable { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             if (tab == "accounts" && activeAccount != null) {
                                 val letter = (activeAccount.displayName.ifBlank { activeAccount.phone })
                                     .trim().firstOrNull()?.uppercase() ?: "?"
                                 Box(
-                                    modifier = Modifier.size(26.dp).clip(CircleShape)
+                                    modifier = Modifier.size(22.dp).clip(CircleShape)
                                         .background(if (selected) Color.White else XArtColors.Accent),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(letter, color = if (selected) XArtColors.Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(letter, color = if (selected) XArtColors.Accent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 Icon(
@@ -224,15 +225,15 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                         else -> Icons.Filled.Settings
                                     },
                                     contentDescription = null,
-                                    tint = if (selected) Color(0xFF0B0F19) else XArtColors.Text2,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = if (selected) Color(0xFF0B1220) else XArtColors.Text2,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 label,
-                                color = if (selected) Color(0xFF0B0F19) else XArtColors.Text2,
-                                fontSize = 11.sp,
+                                color = if (selected) Color(0xFF0B1220) else XArtColors.Text2,
+                                fontSize = 9.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
@@ -325,7 +326,7 @@ private fun GlassBackdrop() {
         val w = size.width; val h = size.height
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF0C1426), Color(0xFF070B16), Color(0xFF04060C))
+                colors = listOf(Color(0xFF0E1729), Color(0xFF0A0F1A), Color(0xFF05070D))
             )
         )
         fun glow(color: Color, alpha: Float, cx: Float, cy: Float, r: Float) {
@@ -337,8 +338,8 @@ private fun GlassBackdrop() {
                 radius = w * r, center = Offset(w * cx, h * cy)
             )
         }
-        glow(Color(0xFF0A84FF), 0.38f, 0.12f, 0.02f, 0.85f)
-        glow(Color(0xFF5E5CE6), 0.30f, 0.98f, 0.34f, 0.75f)
-        glow(Color(0xFF64D2FF), 0.20f, 0.25f, 1.02f, 0.80f)
+        glow(Color(0xFF2AABEE), 0.34f, 0.10f, 0.00f, 0.80f)
+        glow(Color(0xFF7C5CFF), 0.26f, 0.98f, 0.32f, 0.72f)
+        glow(Color(0xFF19B5A6), 0.16f, 0.20f, 1.02f, 0.78f)
     }
 }

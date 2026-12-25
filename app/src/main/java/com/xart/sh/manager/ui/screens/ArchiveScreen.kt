@@ -144,7 +144,7 @@ fun ArchiveScreen(archive: Int, onBack: () -> Unit, onOpenChat: (String) -> Unit
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 14.dp, top = 8.dp)
+                    contentPadding = PaddingValues(bottom = 10.dp, top = 2.dp)
                 ) {
                     items(chats, key = { it.id }) { chat ->
                         ArchiveRow(
@@ -252,78 +252,78 @@ private fun ArchiveRow(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(shape)
-            .background(
-                if (selected) XArtColors.Accent.copy(alpha = 0.16f) else XArtColors.Surface
-            )
-            .border(
-                1.dp,
-                if (selected) XArtColors.Accent.copy(alpha = 0.6f)
-                else XArtColors.Divider.copy(alpha = 0.35f),
-                shape
-            )
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box {
-            Avatar(name = chat.title, seed = chat.id, size = 46)
-            if (account != null) {
-                AccountAvatarBadge(
-                    accountName = account.displayName.ifBlank { account.phone },
-                    accountId = account.id,
-                    modifier = Modifier.align(Alignment.BottomStart)
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (selected) XArtColors.Accent.copy(alpha = 0.14f) else Color.Transparent
+                )
+                .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box {
+                Avatar(name = chat.title, seed = chat.id, size = 48)
+                if (account != null) {
+                    AccountAvatarBadge(
+                        accountName = account.displayName.ifBlank { account.phone },
+                        accountId = account.id,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    chat.title,
+                    color = XArtColors.Text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    chat.lastMessage.ifBlank { "—" },
+                    color = XArtColors.Text2,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "حساب: ${account?.displayName?.ifBlank { account.phone } ?: "؟"} • ${formatTime(chat.lastMessageAt)}",
+                    color = XArtColors.Text2,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                chat.title,
-                color = XArtColors.Text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                chat.lastMessage.ifBlank { "—" },
-                color = XArtColors.Text2,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "حساب: ${account?.displayName?.ifBlank { account.phone } ?: "؟"} • ${formatTime(chat.lastMessageAt)}",
-                color = XArtColors.Text2,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        if (selecting) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) XArtColors.Accent else Color.Transparent)
-                    .border(
-                        1.5.dp,
-                        if (selected) XArtColors.Accent else XArtColors.Text2.copy(alpha = 0.6f),
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(8.dp))
+            if (selecting) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) XArtColors.Accent else Color.Transparent)
+                        .border(
+                            1.5.dp,
+                            if (selected) XArtColors.Accent else XArtColors.Text2.copy(alpha = 0.6f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    }
                 }
             }
         }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 74.dp)
+                .height(1.dp)
+                .background(XArtColors.Divider.copy(alpha = 0.55f))
+        )
     }
 }

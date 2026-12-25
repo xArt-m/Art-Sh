@@ -283,7 +283,7 @@ fun ChatsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 14.dp, top = 8.dp)
+                contentPadding = PaddingValues(bottom = 10.dp, top = 2.dp)
             ) {
                 items(chats, key = { it.id }) { chat ->
                     val isSel = chat.id in selectedIds
@@ -441,110 +441,111 @@ private fun ChatRow(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(shape)
-            .background(
-                if (selected) XArtColors.Accent.copy(alpha = 0.16f) else XArtColors.Surface
-            )
-            .border(
-                1.dp,
-                if (selected) XArtColors.Accent.copy(alpha = 0.6f)
-                else XArtColors.Divider.copy(alpha = 0.35f),
-                shape
-            )
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box {
-            Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 46)
-            if (account != null) {
-                AccountAvatarBadge(
-                    accountName = account.displayName.ifBlank { account.phone },
-                    accountId = account.id,
-                    modifier = Modifier.align(Alignment.BottomStart)
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (selected) XArtColors.Accent.copy(alpha = 0.14f) else Color.Transparent
                 )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (chat.isMuted) {
-                    TgIcon(R.drawable.list_mute, contentDescription = "بی‌صدا", tint = XArtColors.Text2, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = chat.title,
-                    color = XArtColors.Text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (chat.lastMessageStatus == MessageStatus.READ && chat.lastMessage.isNotBlank()) {
-                    Icon(
-                        Icons.Filled.DoneAll,
-                        contentDescription = null,
-                        tint = XArtColors.Accent,
-                        modifier = Modifier.size(14.dp)
+                .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box {
+                Avatar(name = chat.title, seed = chat.id, online = chat.isOnline, size = 48)
+                if (account != null) {
+                    AccountAvatarBadge(
+                        accountName = account.displayName.ifBlank { account.phone },
+                        accountId = account.id,
+                        modifier = Modifier.align(Alignment.BottomStart)
                     )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = chat.lastMessage.ifBlank { "—" },
-                    color = XArtColors.Text2,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        if (selecting) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) XArtColors.Accent else Color.Transparent)
-                    .border(
-                        1.5.dp,
-                        if (selected) XArtColors.Accent else XArtColors.Text2.copy(alpha = 0.6f),
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
-        } else {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = formatTime(chat.lastMessageAt),
-                    color = if (chat.unreadCount > 0) XArtColors.Accent else XArtColors.Text2,
-                    fontSize = 11.sp
-                )
-                Spacer(Modifier.height(5.dp))
-                if (chat.unreadCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (chat.isMuted) XArtColors.Text2 else XArtColors.Accent)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text("${chat.unreadCount}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (chat.isMuted) {
+                        TgIcon(R.drawable.list_mute, contentDescription = "بی‌صدا", tint = XArtColors.Text2, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = chat.title,
+                        color = XArtColors.Text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (chat.lastMessageStatus == MessageStatus.READ && chat.lastMessage.isNotBlank()) {
+                        Icon(
+                            Icons.Filled.DoneAll,
+                            contentDescription = null,
+                            tint = XArtColors.Accent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = chat.lastMessage.ifBlank { "—" },
+                        color = XArtColors.Text2,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            if (selecting) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) XArtColors.Accent else Color.Transparent)
+                        .border(
+                            1.5.dp,
+                            if (selected) XArtColors.Accent else XArtColors.Text2.copy(alpha = 0.6f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatTime(chat.lastMessageAt),
+                        color = if (chat.unreadCount > 0) XArtColors.Accent else XArtColors.Text2,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (chat.unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (chat.isMuted) XArtColors.Text2 else XArtColors.Accent)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text("${chat.unreadCount}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
+        // Hairline divider indented past the avatar (Telegram pattern).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 74.dp)
+                .height(1.dp)
+                .background(XArtColors.Divider.copy(alpha = 0.55f))
+        )
     }
 }
