@@ -547,7 +547,7 @@ fun ChatScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                             .clip(RoundedCornerShape(30.dp))
-                            .background(XArtColors.Header)
+                            .background(XArtColors.Surface2)
                             .border(1.dp, XArtColors.Divider.copy(alpha = 0.5f), RoundedCornerShape(30.dp))
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -902,10 +902,10 @@ private fun DateSeparator(label: String) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.35f))
+                .background(XArtColors.Surface2)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Text(label, color = Color.White, fontSize = 12.sp)
+            Text(label, color = XArtColors.Text2, fontSize = 12.sp)
         }
     }
 }
@@ -947,11 +947,7 @@ private fun MessageBubble(
                         bottomEnd = if (mine) 4.dp else 18.dp
                     )
                 )
-                .then(
-                    if (mine) Modifier.background(
-                        Brush.horizontalGradient(listOf(Color(0xFF2AABEE), Color(0xFF1B7FD4)))
-                    ) else Modifier.background(XArtColors.OtherBubble)
-                )
+                .background(if (mine) XArtColors.OwnBubble else XArtColors.OtherBubble)
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         ) {
             Column {

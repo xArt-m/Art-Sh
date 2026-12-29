@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.xart.sh.manager.core.TelegramThemeParser
@@ -52,6 +53,9 @@ import com.xart.sh.manager.ui.theme.Palette
 import com.xart.sh.manager.ui.theme.toPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -142,6 +146,22 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     val nav = rememberNavController()
     val app = LocalApp()
     val scope = rememberCoroutineScope()
+
+    // Foreground sync: refresh every account on resume, then poll every
+    // 45s while foregrounded. This is the documented substitute for a
+    // live push channel (Shad has no verified multi-account WebSocket
+    // feed); per-account failures stay isolated inside syncAccount.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow
+        .collectAsState(initial = Lifecycle.State.INITIALIZED)
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            while (true) {
+                runCatching { app.container.messaging.syncAllAccounts() }
+                delay(45_000L)
+            }
+        }
+    }
     val start = if (deepChatId != null) "chat/$deepChatId" else "chats"
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -326,7 +346,7 @@ private fun GlassBackdrop() {
         val w = size.width; val h = size.height
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF0E1729), Color(0xFF0A0F1A), Color(0xFF05070D))
+                colors = listOf(Color(0xFF17141F), Color(0xFF121116), Color(0xFF0B0A0F))
             )
         )
         fun glow(color: Color, alpha: Float, cx: Float, cy: Float, r: Float) {
@@ -338,8 +358,8 @@ private fun GlassBackdrop() {
                 radius = w * r, center = Offset(w * cx, h * cy)
             )
         }
-        glow(Color(0xFF2AABEE), 0.34f, 0.10f, 0.00f, 0.80f)
-        glow(Color(0xFF7C5CFF), 0.26f, 0.98f, 0.32f, 0.72f)
-        glow(Color(0xFF19B5A6), 0.16f, 0.20f, 1.02f, 0.78f)
+        glow(Color(0xFF5625BA), 0.45f, 0.10f, 0.00f, 0.80f)
+        glow(Color(0xFFAD98FF), 0.20f, 0.98f, 0.32f, 0.72f)
+        glow(Color(0xFF03A9F4), 0.12f, 0.20f, 1.02f, 0.78f)
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,6 +90,7 @@ fun ChatsScreen(
     val app = LocalApp()
     val scope = rememberCoroutineScope()
     var filter by remember { mutableStateOf(ChatFilter.ALL) }
+    var accountFilter by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -108,6 +111,7 @@ fun ChatsScreen(
     val chats = (if (query.isNotBlank()) searchResults else allChats)
         .filter { chat ->
             !chat.isGroup && !chat.isChannel &&
+                (accountFilter == null || chat.accountId == accountFilter) &&
                 (query.isNotBlank() || filter == ChatFilter.ALL || chat.unreadCount > 0)
         }
     val visibleIds = chats.map { it.id }
@@ -255,6 +259,29 @@ fun ChatsScreen(
                 FolderTab("خوانده‌نشده", filter == ChatFilter.UNREAD, unreadTotal, Modifier.weight(1f)) { filter = ChatFilter.UNREAD }
                 FolderTab("بایگانی ۱", false, 0, Modifier.weight(1f)) { onOpenArchive(Archive.ONE) }
                 FolderTab("بایگانی ۲", false, 0, Modifier.weight(1f)) { onOpenArchive(Archive.TWO) }
+            }
+        }
+
+        if (!selecting && accounts.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AccountChip(
+                    label = "همه حساب‌ها",
+                    selected = accountFilter == null,
+                    onClick = { accountFilter = null }
+                )
+                accounts.forEach { acc ->
+                    AccountChip(
+                        label = acc.displayName.ifBlank { acc.phone },
+                        selected = accountFilter == acc.id,
+                        onClick = { accountFilter = if (accountFilter == acc.id) null else acc.id }
+                    )
+                }
             }
         }
 
@@ -546,6 +573,26 @@ private fun ChatRow(
                 .padding(start = 74.dp)
                 .height(1.dp)
                 .background(XArtColors.Divider.copy(alpha = 0.55f))
+        )
+    }
+}
+
+@Composable
+private fun AccountChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) XArtColors.Accent else XArtColors.Surface2.copy(alpha = 0.55f))
+            .border(1.dp, XArtColors.Divider.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.White else XArtColors.Text,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
         )
     }
 }
