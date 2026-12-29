@@ -34,3 +34,16 @@ gradle :app:assembleRelease     # APK ریلیز (نیاز به keystore)
 - applicationId: `com.xart.sh.manager`
 - versionName: `1.05` — versionCode: `105`
 - minSdk 26 — targetSdk 34
+
+## محیط بیلد و محدودیت‌های شبکه (به‌روزرسانی ممیزی)
+
+- این ریپو Gradle Wrapper ندارد؛ CI با `setup-gradle` نسخه 8.7 نصب می‌کند.
+  برای بیلد مستقل: یک‌بار با Gradle 8.7 اجرا کنید: `gradle wrapper --gradle-version 8.7`
+- هاست‌های لازم برای بیلد کامل: `dl.google.com` (Android SDK + وابستگی‌های Google)،
+  `repo.maven.apache.org` (Maven Central)، `services.gradle.org` / `plugins.gradle.org` (Gradle و پلاگین‌ها)، به‌علاوه دانلود JDK و Android SDK.
+- **محدودیت محیط‌های ماشین مجازی این پروژه:** فقط `github.com` در دسترس است و
+  هاست‌های بالا مسدودند؛ بیلد محلی Android در چنین محیطی ممکن نیست (نه خطای کد).
+  بررسی شد: JDK/Android SDK/Gradle از پیش نصب نیستند.
+- GitHub Actions جدا از کد است: تا وقتی Billing اکانت (spending limit / پرداخت)
+  در وضعیت ناموفق باشد، جاب‌ها شروع نمی‌شوند («job was not started…»).
+  این محدودیت با اصلاح کد رفع نمی‌شود و نیازمند اقدام صاحب اکانت در Billing است.

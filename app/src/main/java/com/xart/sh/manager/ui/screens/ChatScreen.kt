@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Videocam
@@ -1088,12 +1089,25 @@ private fun MessageBubble(
                     )
                     if (mine) {
                         Spacer(Modifier.width(4.dp))
-                        Icon(
-                            if (message.status == MessageStatus.READ) Icons.Filled.DoneAll else Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = if (message.status == MessageStatus.READ) XArtColors.Accent else bubbleText.copy(alpha = 0.6f),
-                            modifier = Modifier.size(13.dp)
-                        )
+                        if (message.status == MessageStatus.FAILED) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Error,
+                                    contentDescription = "ارسال ناموفق",
+                                    tint = XArtColors.Danger,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text("ناموفق", color = XArtColors.Danger, fontSize = 10.sp)
+                            }
+                        } else {
+                            Icon(
+                                if (message.status == MessageStatus.READ) Icons.Filled.DoneAll else Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = if (message.status == MessageStatus.READ) XArtColors.Accent else bubbleText.copy(alpha = 0.6f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                     if (message.isEdited) {
                         Spacer(Modifier.width(4.dp))

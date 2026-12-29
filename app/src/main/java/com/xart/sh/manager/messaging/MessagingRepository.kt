@@ -273,8 +273,8 @@ class MessagingRepository(
             status = MessageStatus.SENDING
         )
         db.messageDao().upsert(local)
+        val client = accounts.clientFor(account)
         return try {
-            val client = accounts.clientFor(account)
             val serverId = client.sendMessage(chat.shadGuid, text, replyTo?.shadMessageId)
             db.messageDao().deleteById(local.id)
             val sent = local.copy(id = "${account.id}:$serverId", shadMessageId = serverId, status = MessageStatus.SENT)
@@ -282,6 +282,36 @@ class MessagingRepository(
             db.chatDao().upsert(chat.copy(lastMessage = text, lastMessageAt = sent.timestamp, lastMessageStatus = MessageStatus.SENT))
             AppResult.Ok(sent)
         } catch (e: ShadException) {
+            // Timeout ambiguity: the server may have accepted the message
+            // while the response was lost. Verify against fresh history
+            // before marking FAILED, so a manual re-send can never create
+            // a silent duplicate. Only for network errors (definite
+            // server rejections can't have arrived).
+            if (e is ShadException.Network) {
+                val arrived = runCatching {
+                    client.getMessages(chat.shadGuid, 5).firstOrNull { m ->
+                        m.isMine && m.text == text &&
+                            kotlin.math.abs(m.timestamp - local.timestamp) < 120_000L
+                    }
+                }.getOrNull()
+                if (arrived != null && arrived.messageId.isNotBlank()) {
+                    db.messageDao().deleteById(local.id)
+                    val sent = local.copy(
+                        id = "${account.id}:${arrived.messageId}",
+                        shadMessageId = arrived.messageId,
+                        status = MessageStatus.SENT
+                    )
+                    db.messageDao().upsert(sent)
+                    db.chatDao().upsert(
+                        chat.copy(
+                            lastMessage = text,
+                            lastMessageAt = sent.timestamp,
+                            lastMessageStatus = MessageStatus.SENT
+                        )
+                    )
+                    return AppResult.Ok(sent)
+                }
+            }
             db.messageDao().setStatus(local.id, MessageStatus.FAILED)
             AppResult.Err(e.message ?: "ارسال ناموفق بود.")
         }
