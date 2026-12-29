@@ -13,3 +13,4 @@ app/release.keystore
 *.max
 .darkob/
 session*.json
+__pycache__/
