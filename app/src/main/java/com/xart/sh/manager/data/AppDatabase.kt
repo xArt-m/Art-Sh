@@ -161,6 +161,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE chatId = :chatId")
     suspend fun deleteByChat(chatId: String)
+
+    @Query("DELETE FROM messages WHERE accountId = :accountId")
+    suspend fun deleteByAccount(accountId: String)
 }
 
 @Dao

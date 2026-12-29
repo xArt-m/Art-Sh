@@ -319,6 +319,19 @@ class IranLmsShadClient(
 
     // ---------- chats & messages ----------
 
+    override suspend fun getChatsFirstPage(): List<ShadChatInfo> {
+        val res = call("getChats", JsonObject(emptyMap()), auth, notAuthorized = false)
+        val arr = res.arr("chats", "data", "items")
+        val seen = HashSet<String>()
+        val out = ArrayList<ShadChatInfo>()
+        for (el in arr) {
+            val chat = runCatching { el.jsonObject }.getOrNull()?.let { parseChat(it) } ?: continue
+            if (chat.guid.isNotBlank() && !seen.add(chat.guid)) continue
+            out += chat
+        }
+        return out
+    }
+
     override suspend fun getChats(onPage: suspend (List<ShadChatInfo>) -> Unit): List<ShadChatInfo> {
         val out = ArrayList<ShadChatInfo>()
         val seen = HashSet<String>()

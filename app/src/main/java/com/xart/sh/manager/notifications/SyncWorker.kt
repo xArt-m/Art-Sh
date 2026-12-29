@@ -15,9 +15,11 @@ import java.util.concurrent.TimeUnit
  * Periodic background sync for every connected account.
  *
  * Note (see KNOWN_ISSUES.md): periodic WorkManager polling is a fallback.
- * Reliable real-time delivery needs Shad's WebSocket update channel;
- * the sync engine uses getChatUpdates polling with backoff until the
- * WebSocket path is verified against the live service.
+ * Reliable real-time delivery needs Shad's WebSocket update channel
+ * (darkob listens on WS and recovers via the timestamp-state
+ * getChatsUpdates event stream). Until that path is verified live for
+ * Shad, this worker runs the proven full sync; the foreground loop uses
+ * light first-page polls (MessagingRepository.pollUpdates).
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 

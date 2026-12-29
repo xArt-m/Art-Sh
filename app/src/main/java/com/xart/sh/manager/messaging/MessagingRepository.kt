@@ -9,6 +9,7 @@ import com.xart.sh.manager.data.Message
 import com.xart.sh.manager.data.MessageStatus
 import com.xart.sh.manager.data.MessageType
 import com.xart.sh.manager.data.ShadAccount
+import com.xart.sh.manager.data.AccountStatus
 import com.xart.sh.manager.shad.ShadException
 import com.xart.sh.manager.shad.ShadChatInfo
 import kotlinx.coroutines.flow.Flow
@@ -142,6 +143,10 @@ class MessagingRepository(
             db.accountDao().upsert(account.copy(lastSyncAt = System.currentTimeMillis()))
             AppResult.Ok(Unit)
         } catch (e: ShadException) {
+            if (e is ShadException.Auth) {
+                // Session expired/rejected: mark only THIS account.
+                runCatching { accounts.setStatus(account.id, AccountStatus.DISCONNECTED) }
+            }
             AppResult.Err(e.message ?: "همگام‌سازی ناموفق بود.")
         }
     }
@@ -160,6 +165,55 @@ class MessagingRepository(
         if (list.isEmpty()) return false
         val cutoff = System.currentTimeMillis() - 3 * 60 * 1000L
         return list.any { it.lastSyncAt < cutoff }
+    }
+
+    /**
+     * Smart light poll for the foreground loop: ONE first-page getChats
+     * per account (recently active chats) + history only for chats that
+     * actually changed. Deliberately built on the proven getChats
+     * primitive — NOT getChatsUpdates, whose state is an epoch timestamp
+     * and whose response is an event stream for WebSocket recovery
+     * (darkob), not a chat list. Full [syncAccount] on resume/manual/
+     * periodic/worker remains the safety net, so nothing is missed.
+     */
+    suspend fun pollUpdates(account: ShadAccount): AppResult<Unit> {
+        return try {
+            val client = accounts.clientFor(account)
+            val page = client.getChatsFirstPage()
+            val changed = ArrayList<String>()
+            for (c in page) {
+                val existing = db.chatDao().byId("${account.id}:${c.guid}")
+                if (existing == null || existing.lastMessageAt != c.lastMessageAt ||
+                    existing.unreadCount != c.unreadCount || existing.lastMessage != c.lastMessage
+                ) {
+                    changed += c.guid
+                }
+                upsertChat(account, c)
+            }
+            if (changed.isNotEmpty()) {
+                coroutineScope {
+                    val sem = Semaphore(3)
+                    changed.take(5).map { guid ->
+                        async { sem.withPermit { runCatching { syncHistory(account, guid, limit = 30) } } }
+                    }.awaitAll()
+                }
+            }
+            db.accountDao().upsert(account.copy(lastSyncAt = System.currentTimeMillis()))
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            if (e is ShadException.Auth) {
+                runCatching { accounts.setStatus(account.id, AccountStatus.DISCONNECTED) }
+            }
+            AppResult.Err(e.message ?: "به‌روزرسانی ناموفق بود.")
+        }
+    }
+
+    /** Light-poll every account in parallel; failures stay isolated. */
+    suspend fun pollAllAccounts() {
+        val list = accounts.accounts()
+        supervisorScope {
+            list.map { acc -> async { runCatching { pollUpdates(acc) } } }.awaitAll()
+        }
     }
 
     suspend fun syncHistory(account: ShadAccount, chatGuid: String, limit: Int = 50) {

@@ -147,8 +147,9 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     val app = LocalApp()
     val scope = rememberCoroutineScope()
 
-    // Foreground sync: refresh every account on resume, then poll every
-    // 45s while foregrounded. This is the documented substitute for a
+    // Foreground sync: full sync on resume, then smart polling (light
+    // first-page polls every 30s, full safety-net sync every ~5 min)
+    // while foregrounded. This is the documented substitute for a
     // live push channel (Shad has no verified multi-account WebSocket
     // feed); per-account failures stay isolated inside syncAccount.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -156,9 +157,16 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
         .collectAsState(initial = Lifecycle.State.INITIALIZED)
     LaunchedEffect(lifecycleState) {
         if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            runCatching { app.container.messaging.syncAllAccounts() }
+            var ticks = 0
             while (true) {
-                runCatching { app.container.messaging.syncAllAccounts() }
-                delay(45_000L)
+                delay(30_000L)
+                ticks++
+                if (ticks % 10 == 0) {
+                    runCatching { app.container.messaging.syncAllAccounts() }
+                } else {
+                    runCatching { app.container.messaging.pollAllAccounts() }
+                }
             }
         }
     }

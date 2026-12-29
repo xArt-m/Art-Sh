@@ -43,6 +43,9 @@ interface ShadService {
 
     suspend fun getChats(onPage: suspend (List<ShadChatInfo>) -> Unit = {}): List<ShadChatInfo>
 
+    /** One page of the most recently active chats (light foreground poll). */
+    suspend fun getChatsFirstPage(): List<ShadChatInfo>
+
     suspend fun getMessages(chatGuid: String, limit: Int = 50): List<ShadMessageInfo>
 
     suspend fun getChatUpdates(state: Long = 0): Pair<List<ShadChatInfo>, Long>

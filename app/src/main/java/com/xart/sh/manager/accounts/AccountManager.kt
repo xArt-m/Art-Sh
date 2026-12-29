@@ -46,10 +46,17 @@ class AccountManager(
     }
 
     /** Build the live client for a stored account (restores its session). */
+    // One live client per account: reuses the connection pool and the
+    // sticky (last-good) data-center endpoint instead of re-discovering
+    // DCs on every single operation. Evicted on logout/re-login.
+    private val clients = java.util.concurrent.ConcurrentHashMap<String, ShadService>()
+
     fun clientFor(account: ShadAccount): ShadService {
-        val auth = secureStore.get(account.authRef).orEmpty()
-        val priv = secureStore.get(account.privateKeyRef).orEmpty()
-        val client = IranLmsShadClient(auth = auth, privateKeyB64 = priv)
+        val client = clients.getOrPut(account.id) {
+            val auth = secureStore.get(account.authRef).orEmpty()
+            val priv = secureStore.get(account.privateKeyRef).orEmpty()
+            IranLmsShadClient(auth = auth, privateKeyB64 = priv)
+        }
         if (account.userGuid.isNotBlank()) client.setMeGuid(account.userGuid)
         return client
     }
@@ -125,6 +132,13 @@ class AccountManager(
                 privateKeyRef = privRef,
                 isActive = existing?.isActive ?: (db.accountDao().active() == null)
             )
+            // Re-login of a known phone: drop the cached client + old keys
+            // so no stale session can ever be used for this account again.
+            existing?.let {
+                clients.remove(it.id)
+                if (it.authRef != authRef) secureStore.remove(it.authRef)
+                if (it.privateKeyRef != privRef) secureStore.remove(it.privateKeyRef)
+            }
             db.accountDao().upsert(account)
             AppResult.Ok(account)
         } catch (e: ShadException.TwoStepRequired) {
@@ -144,8 +158,10 @@ class AccountManager(
     suspend fun removeAccount(id: String) {
         val acc = db.accountDao().byId(id) ?: return
         runCatching { clientFor(acc).logout() }
+        clients.remove(id)
         secureStore.remove(acc.authRef)
         secureStore.remove(acc.privateKeyRef)
+        db.messageDao().deleteByAccount(id)
         db.chatDao().deleteByAccount(id)
         db.accountDao().deleteById(id)
     }
