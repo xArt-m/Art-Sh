@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -603,8 +604,10 @@ private fun TemplateRow(
         }
         Switch(checked = enabled, onCheckedChange = { onToggle() })
         if (onEdit != null) {
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Filled.Edit, contentDescription = "ویرایش", tint = XArtColors.Accent)
+            // TextButton instead of an icon: Icons.Filled.Edit is not in
+            // the material-icons-core version this app depends on.
+            TextButton(onClick = onEdit) {
+                Text("ویرایش", color = XArtColors.Accent, fontSize = 12.sp)
             }
         }
         IconButton(onClick = onDelete) {
