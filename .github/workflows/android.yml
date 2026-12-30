@@ -239,11 +239,16 @@ jobs:
         id: pick
         run: |
           set -e
-          find /tmp/apk -name '*.apk' -printf '%p %s bytes\n' || true
-          APK="$(find /tmp/apk -name '*.apk' | grep -iE 'x64|x86_64|x86' | head -1)"
-          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' | head -1)"; fi
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "--- tree of /tmp/apk ---"
+          find /tmp/apk -maxdepth 6 -printf '%y %p %s\n' | head -60 || true
+          APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' | grep -iE 'x64|x86_64|x86' | head -1 || true)"
+          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' | head -1 || true)"; fi
+          if [ -z "$APK" ]; then
+            echo "::error::no .apk found under /tmp/apk"
+            exit 1
+          fi
           echo "chosen=$APK"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
 
       - name: Enable KVM
         run: |
