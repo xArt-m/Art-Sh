@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.xart.sh.manager.tgx
 
 import android.net.Uri
@@ -56,8 +58,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -246,7 +248,7 @@ fun TgxChatScreen(
                         value = searchQuery, onValueChange = { searchQuery = it },
                         placeholder = { Text("جستجو در پیام‌ها", color = c.muted, fontSize = 14.sp) },
                         singleLine = true, modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
+                        colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
                         )
@@ -370,7 +372,7 @@ fun TgxChatScreen(
                             modifier = Modifier.fillMaxWidth(),
                             maxLines = 5,
                             shape = RoundedCornerShape(22.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
+                            colors = TextFieldDefaults.colors(
                                 focusedContainerColor = c.input, unfocusedContainerColor = c.input,
                                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
                             )
