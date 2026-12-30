@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">xArt Sh</string>
+    <string name="tab_chats">Chats</string>
+    <string name="tab_accounts">Accounts</string>
+    <string name="tab_settings">Settings</string>
+    <string name="search_hint">Search across all accounts…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_personal">Personal</string>
+    <string name="filter_groups">Groups</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_archived">Archived</string>
+    <string name="archive_1">Archive 1</string>
+    <string name="archive_2">Archive 2</string>
+    <string name="add_account">Add Shad account</string>
+    <string name="phone_hint">Phone number (e.g. 09123456789)</string>
+    <string name="send_code">Get verification code</string>
+    <string name="code_hint">Verification code</string>
+    <string name="verify">Sign in</string>
+    <string name="two_step_hint">Two-step verification password</string>
+    <string name="quick_messages">Quick messages</string>
+    <string name="phone_replies">Phone quick replies</string>
+    <string name="two_step_vault">Saved two-step credentials</string>
+    <string name="connected_account">Connected account</string>
+    <string name="shad_id">Shad ID</string>
+    <string name="phone_number">Phone number</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="reply">Reply</string>
+    <string name="forward">Forward</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="select">Select</string>
+    <string name="message_hint">Message…</string>
+    <string name="no_accounts">No accounts added yet</string>
+    <string name="no_chats">No conversations</string>
+    <string name="online">Online</string>
+    <string name="last_seen">Last seen</string>
+    <string name="my_profile">My Profile</string>
+    <string name="contact_profile">Contact Profile</string>
+    <string name="notifications">Notifications</string>
+    <string name="appearance">Appearance</string>
+    <string name="language">Language</string>
+    <string name="theme">Theme</string>
+    <string name="about">About xArt Sh</string>
+    <string name="version">Version 1.05</string>
+</resources>

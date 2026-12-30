@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">xArt Sh</string>
+    <string name="tab_chats">گفتگوها</string>
+    <string name="tab_accounts">حساب‌ها</string>
+    <string name="tab_settings">تنظیمات</string>
+    <string name="search_hint">جستجو در همه حساب‌ها…</string>
+    <string name="filter_all">همه</string>
+    <string name="filter_personal">شخصی</string>
+    <string name="filter_groups">گروه‌ها</string>
+    <string name="filter_unread">خوانده‌نشده</string>
+    <string name="filter_archived">بایگانی</string>
+    <string name="archive_1">بایگانی ۱</string>
+    <string name="archive_2">بایگانی ۲</string>
+    <string name="add_account">افزودن حساب شاد</string>
+    <string name="phone_hint">شماره تلفن (مثلاً 09123456789)</string>
+    <string name="send_code">دریافت کد تأیید</string>
+    <string name="code_hint">کد تأیید ارسال‌شده</string>
+    <string name="verify">ورود</string>
+    <string name="two_step_hint">رمز تأیید دومرحله‌ای</string>
+    <string name="quick_messages">پیام‌های آماده</string>
+    <string name="phone_replies">پاسخ‌های آماده شماره</string>
+    <string name="two_step_vault">رمزهای تأیید دومرحله‌ای ذخیره‌شده</string>
+    <string name="connected_account">حساب متصل</string>
+    <string name="shad_id">شناسه شاد</string>
+    <string name="phone_number">شماره تلفن</string>
+    <string name="copy">کپی</string>
+    <string name="copied">کپی شد</string>
+    <string name="reply">پاسخ</string>
+    <string name="forward">بازنشر</string>
+    <string name="delete">حذف</string>
+    <string name="edit">ویرایش</string>
+    <string name="select">انتخاب</string>
+    <string name="message_hint">پیام…</string>
+    <string name="no_accounts">هنوز حسابی اضافه نشده است</string>
+    <string name="no_chats">گفتگویی وجود ندارد</string>
+    <string name="online">آنلاین</string>
+    <string name="last_seen">آخرین بازدید</string>
+    <string name="my_profile">پروفایل من</string>
+    <string name="contact_profile">پروفایل مخاطب</string>
+    <string name="notifications">اعلان‌ها</string>
+    <string name="appearance">ظاهر</string>
+    <string name="language">زبان</string>
+    <string name="theme">پوسته</string>
+    <string name="about">درباره xArt Sh</string>
+    <string name="version">نسخه ۱.۰۹</string>
+</resources>

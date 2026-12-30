@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher background: deep glass navy gradient. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#22345E"
+        android:centerColor="#101A33"
+        android:endColor="#070B16"
+        android:angle="315" />
+</shape>
