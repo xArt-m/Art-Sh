@@ -70,7 +70,7 @@ jobs:
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" || true
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
 
-      - name: Gradle (wrapper 9.9.4) — gate G1: compile Telegram X UI without TDlib/native
+      - name: Gradle wrapper 9.9.4 — gate G1 compile Telegram X UI without TDlib and native
         run: |
           set -o pipefail
           chmod +x gradlew
