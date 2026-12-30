@@ -25,45 +25,9 @@ fun collectLog(): String? {
   }
 }
 
-private fun loadLibrary(
-  reLinker: ReLinkerInstance,
-  library: String,
-  version: String?
-) {
-  val ms = SystemClock.uptimeMillis()
-  trace("load:$library") {
-    reLinker.loadLibrary(AppContext.get(), library, version)
-  }
-  android.util.Log.v("tgx", "Loaded $library in ${SystemClock.uptimeMillis() - ms}ms")
-}
-
 @Synchronized
 fun loadLibraries() {
-  try {
-    val logger = ReLinker.Logger { message ->
-      synchronized(lock) {
-        val list = messages ?: mutableListOf<String>().also {
-          messages = it
-        }
-        list.add(message)
-      }
-    }
-    val reLinker = ReLinker.recursively().log(logger)
-    if (BuildConfig.SHARED_STL) {
-      loadLibrary(reLinker, "c++_shared", BuildConfig.NDK_VERSION)
-    }
-    loadLibrary(reLinker, "cryptox", BuildConfig.OPENSSL_VERSION_FULL)
-    loadLibrary(reLinker, "sslx", BuildConfig.OPENSSL_VERSION_FULL)
-    loadLibrary(reLinker, "tdjni", BuildConfig.TDLIB_VERSION)
-    loadLibrary(reLinker, "leveldbjni", BuildConfig.LEVELDB_VERSION)
-    if (BuildConfig.CALLS_AVAILABLE) {
-      loadLibrary(reLinker, "tgcallsjni", BuildConfig.JNI_VERSION)
-    }
-    loadLibrary(reLinker, "tgxjni", BuildConfig.JNI_VERSION)
-    N.setupLibraries()
-  } catch (t: Throwable) {
-    val e = IllegalStateException("${collectLog()}\n${t.message}")
-    e.stackTrace = t.stackTrace
-    throw e
-  }
+  // xArt Sh 1.11: no Telegram X native libraries are bundled in this build
+  // (see docs/TGX_NATIVE_AUDIT.md); preference store is pure Java.
+  N.setupLibraries()
 }

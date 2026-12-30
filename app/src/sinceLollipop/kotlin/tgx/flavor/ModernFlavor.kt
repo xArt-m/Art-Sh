@@ -15,7 +15,6 @@ import com.google.android.recaptcha.Recaptcha
 import com.google.android.recaptcha.RecaptchaTasksClient
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.widget.SwirlView
-import org.webrtc.ContextUtils;
 
 typealias Barcode = com.google.mlkit.vision.barcode.common.Barcode
 
@@ -89,5 +88,6 @@ fun getSwirlDrawable(
 }
 
 fun initializeWebRTC(context: Context) {
-  ContextUtils.initialize(context);
+  // xArt Sh 1.11: WebRTC/tgcalls is not bundled (VoIP has no Shad API).
+  // Kept as a no-op so the unchanged Telegram X VoIP plumbing still compiles.
 }

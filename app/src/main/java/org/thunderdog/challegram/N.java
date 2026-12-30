@@ -20,11 +20,6 @@ import android.os.Build;
 import android.text.TextUtils;
 
 import androidx.annotation.Keep;
-import androidx.media3.common.C;
-import androidx.media3.decoder.ffmpeg.FfmpegLibrary;
-import androidx.media3.decoder.flac.FlacLibrary;
-import androidx.media3.decoder.opus.OpusLibrary;
-import androidx.media3.decoder.vp9.VpxLibrary;
 
 import org.thunderdog.challegram.config.Config;
 
@@ -32,7 +27,6 @@ import java.nio.ByteBuffer;
 import java.util.Locale;
 
 import me.vkryl.leveldb.LevelDB;
-import tgx.flavor.NLoader;
 
 @SuppressWarnings ({"JniMissingFunction", "SpellCheckingInspection"})
 public final class N {
@@ -173,11 +167,14 @@ public final class N {
 
   private static boolean loaded;
 
+  /**
+   * xArt Sh 1.11: the native libraries of Telegram X (tgxjni, tdjni, leveldbjni,
+   * cryptox/sslx, tgcallsjni, libvpx, libopus, libffmpeg) are NOT built and NOT
+   * loaded (see docs/TGX_NATIVE_AUDIT.md, gate G2). Native-dependent features are
+   * inactive; no library is faked.
+   */
   public static boolean init () {
-    if (!loaded) {
-      NLoader.loadLibraries();
-      loaded = true;
-    }
+    loaded = true;
     return true;
   }
 
@@ -186,24 +183,14 @@ public final class N {
   }
 
   public static void setupLibraries () {
-    // Crashes if any of the libraries were not properly loaded
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-      OpusLibrary.setLibraries(C.CRYPTO_TYPE_UNSUPPORTED);
-      VpxLibrary.setLibraries(C.CRYPTO_TYPE_UNSUPPORTED);
-      FlacLibrary.setLibraries();
-      FfmpegLibrary.setLibraries();
-      if (BuildConfig.DEBUG) {
-        android.util.Log.v("tgx", String.format(Locale.US,
-          "leveldb %s, libopus %s, libvpx %s, ffmpeg %s, tgcalls %s",
-          LevelDB.getVersion(),
-          OpusLibrary.getVersion(),
-          VpxLibrary.getVersion(),
-          FfmpegLibrary.getVersion(),
-          BuildConfig.CALLS_AVAILABLE ?
-            TextUtils.join("+", N.getTgCallsVersions()) :
-            "disabled"
-        ));
-      }
+    // xArt Sh 1.11: no native media/call libraries are loaded. The native
+    // extension decoder libraries (libopus/libvpx/libflac/libffmpeg) therefore
+    // report "not available" and the platform decoders are used instead.
+    if (BuildConfig.DEBUG) {
+      android.util.Log.v("tgx", String.format(Locale.US,
+        "leveldb %s (pure Java), native libraries: not bundled",
+        LevelDB.getVersion()
+      ));
     }
   }
 }

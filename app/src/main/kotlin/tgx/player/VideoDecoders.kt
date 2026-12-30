@@ -16,7 +16,6 @@ package tgx.player
 
 import android.os.SystemClock
 import androidx.media3.common.MimeTypes
-import androidx.media3.decoder.vp9.VpxLibrary
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import tgx.flavor.claimsVideoSize
@@ -165,7 +164,7 @@ class VideoDecoderCache(
     height: Int,
     inHardware: Boolean
   ): Boolean {
-    if (!inHardware && mimeType == MimeTypes.VIDEO_VP9 && VpxLibrary.isAvailable()) {
+    if (!inHardware && mimeType == MimeTypes.VIDEO_VP9 && /* no libvpx extension */ false) {
       return true
     }
     return decodersOf(mimeType).orEmpty().any {

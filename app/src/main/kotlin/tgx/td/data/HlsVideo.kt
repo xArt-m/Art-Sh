@@ -15,7 +15,6 @@ package tgx.td.data
 import android.net.Uri
 import android.os.Build
 import androidx.media3.common.MimeTypes
-import androidx.media3.decoder.vp9.VpxLibrary
 import me.vkryl.core.parseLong
 import org.drinkless.tdlib.TdApi.AlternativeVideo
 import org.drinkless.tdlib.TdApi.Video
@@ -105,7 +104,7 @@ data class HlsVideo(
       // h.265: Android L (5.0)
       "h265", "hevc", "hvc1", "hev1" -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
       // VP9: Android KitKat (4.4)
-      "vp9", "vp09" -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT || VpxLibrary.isAvailable()
+      "vp9", "vp09" -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT /* xArt: libvpx (patched media3 extension) not bundled */ false
       // VP8: Streamable only in Android 4.0 and above
       "vp8", "vp08" -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.ICE_CREAM_SANDWICH
       else -> if (failOnUnknownCodec) {

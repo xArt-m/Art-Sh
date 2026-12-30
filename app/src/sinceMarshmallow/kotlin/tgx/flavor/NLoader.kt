@@ -9,23 +9,11 @@ import org.thunderdog.challegram.N
 
 fun collectLog(): String = ""
 
-private fun loadLibrary(name: String) = trace("load:$name") {
-  System.loadLibrary(name)
-}
-
 @Synchronized
 fun loadLibraries() {
-  if (BuildConfig.SHARED_STL) {
-    loadLibrary("c++_shared")
-  }
-  loadLibrary("cryptox")
-  loadLibrary("sslx")
-  loadLibrary("tdjni")
-  loadLibrary("leveldbjni")
-  if (BuildConfig.CALLS_AVAILABLE) {
-    loadLibrary("tgcallsjni")
-  }
-  loadLibrary("tgxjni")
+  // xArt Sh 1.11: Telegram X native libraries (c++_shared, cryptox, sslx, tdjni,
+  // leveldbjni, tgcallsjni, tgxjni) are not bundled in this build (TGX_NATIVE_AUDIT.md).
+  // Nothing is loaded; the preference store is pure Java (me.vkryl.leveldb.NativeBridge).
   trace("setup") {
     N.setupLibraries()
   }
