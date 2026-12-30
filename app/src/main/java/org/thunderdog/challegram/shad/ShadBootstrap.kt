@@ -1,0 +1,53 @@
+@file:Suppress("unused")
+
+package org.thunderdog.challegram.shad
+
+import android.content.Context
+import android.util.Log
+import com.xart.sh.manager.shad.ShadEngineContainer
+
+/**
+ * xArt Sh 1.11 — process-wide start-up of the Shad stack.
+ *
+ * Called ONCE from [org.thunderdog.challegram.BaseApplication.onCreate], before
+ * Telegram X's `TdlibManager` starts creating TDLib clients:
+ *
+ *  1. builds (or reuses) the real Shad engine container — the same Room DB,
+ *     encrypted session store, [com.xart.sh.manager.accounts.AccountManager]
+ *     and [com.xart.sh.manager.messaging.MessagingRepository] that v1.10 used;
+ *  2. installs [ShadAdapter] as the local `org.drinkless.tdlib.Client`
+ *     dispatcher, so every TdApi request Telegram X sends is answered by the
+ *     real Shad engine instead of failing with "not attached".
+ *
+ * Nothing here talks to any Telegram endpoint: the only network destinations
+ * reachable from this process are the Shad hosts configured inside
+ * `shad-engine` (`ShadTransport`).
+ */
+object ShadBootstrap {
+
+    private const val TAG = "ShadBootstrap"
+    @Volatile private var initialized = false
+
+    /** Idempotent: safe to call from Application.onCreate and from services. */
+    @JvmStatic
+    fun install(context: Context) {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            val app = context.applicationContext
+            val container = ShadEngineContainer.init(app, NotificationHelper(app))
+            ShadAdapter.install(container, app)
+            // Periodic background sync for all connected Shad accounts
+            // (WorkManager). Best-effort: a missing WorkManager runtime must
+            // never crash start-up, and no sync happens without it.
+            runCatching { com.xart.sh.manager.shad.ShadSyncWorker.schedule(app) }
+                .onFailure { Log.w(TAG, "ShadSyncWorker.schedule failed", it) }
+            initialized = true
+            Log.i(TAG, "Shad engine installed (ShadAdapter is the TDLib dispatcher)")
+        }
+    }
+
+    /** True once [install] completed. */
+    @JvmStatic
+    fun isInstalled(): Boolean = initialized
+}

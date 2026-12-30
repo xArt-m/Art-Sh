@@ -62,6 +62,11 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
 
     AppContext.init(applicationContext)
 
+    // Shad engine (org.thunderdog.challegram.shad.ShadAdapter) — no Telegram
+    // endpoint is ever contacted; the TDLib-shaped client is answered by the
+    // Shad engine from shad-engine/.
+    org.thunderdog.challegram.shad.ShadBootstrap.install(applicationContext)
+
     if (!BuildConfig.EXPERIMENTAL) {
       val deviceTokenRetriever = DeviceTokenRetrieverInstance.get()
       TelegramXExtension.configure(this, deviceTokenRetriever)
