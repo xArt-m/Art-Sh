@@ -1,0 +1,221 @@
+# طرح اجرایی انتقال واقعی Telegram X → xArt Sh (نسخه ۱.۱۱ / شاخهٔ `tgx-native`)
+
+این سند **طرح** است، نه ادعای انجام. مبنا: `TGX-Android/Telegram-X@ec7971cf821afc81822eb6e1bfb8d2e668f44e8a` (۲۰۲۶-۱۲-۲۱)، نسخهٔ مرجع فعلی xArt Sh `1.10 (110)` روی `arena/f4ef1de4-art-sh` (`efdcc7f`). شمارش‌ها از `docs/TGX_NATIVE_AUDIT.md` می‌آید.
+
+---
+
+## ۰. خلاصهٔ اجرایی (بدون تعارف)
+
+اگر «خود Telegram X» عیناً وارد شود، سه واقعیت غیرقابل‌اجتناب وجود دارد که هر طرحی باید با آن کنار بیاید:
+
+1. **لایهٔ دادهٔ TGX (TDlib) ۱٬۸۲۳ کلاس TdApi دارد؛ شاد ۲۰ RPC دارد.** `Tdlib.java` ۱۳٬۰۴۹ خط است و ۵۶۳ فایل UI آن را صدا می‌زنند (۶۷۷ نقطهٔ `send(new TdApi.X)`). پس «حفظ سورس UI TGX بدون هیچ تغییری» تنها با فراهم‌کردن یک پیاده‌سازی کامل از `org.drinkless.tdlib` + `tgx.td.*` + `vkryl/*` ممکن است که **دقیقاً همان TDlib/MTProto است** و با قید «هیچ ارتباط عملیاتی با تلگرام» جمع نمی‌شود، یا با **stub کامل TdApi** ممکن است که تنها راه سازگار با قید شماست — اما آن stub باید ۱٬۸۲۳ کلاس را تولید/پیاده کند.
+2. **TGX با Compose نوشته نشده است.** ۱۲۰ صفحه همه Java با Viewهای سنتی هستند (تنها ۱۴ فایل Kotlin در کل سورس). پس «انتقال UI» به معنی «امپورت فایل‌های Java + منابع + `ViewController`/`Theme`/`CellLayout`» است، نه بازنویسی Compose.
+3. **بیلد TGX روی ابزارهای جدید است:** Gradle 9.9.4، AGP 9.5.3، Kotlin 2.5.0، Java toolchain **25**، `compileSdk/targetSdk 37`، build-tools 37.0.0، NDK 30.0.16248370، CMake 3.22.1، ۱۸ submodule خالی در clone فعلی و JNI سنگین (ffmpeg/vpx/webp/opus/tgcalls/...). بیلد فعلی xArt Sh (JDK17، SDK34، AGP 8.x) با آن ناسازگار است و باید گراف بیلد جدید ساخته شود.
+
+**نتیجهٔ صریح:** دو گزینه واقعی وجود دارد و هر دو باید صریحاً انتخاب شوند:
+
+- **گزینهٔ A «TGX کامل با TdApi-stub»**: کل سورس TGX منتقل می‌شود، TDlib بیلد نمی‌شود، `org.drinkless.tdlib`/`tgx.td.*` با stubهای بدون شبکهٔ تولیدشده جایگزین می‌شوند، سپس ۲۰ RPC شاد در زیرمجموعه‌ای از همان stubها زنده می‌شوند. حجم: ده‌ها هزار فایل، چند مرحلهٔ بیلد سنگین.
+- **گزینهٔ B «TGX کامل با TdApi-stub + پوشش صادقانهٔ صفحات»**: همان A، اما فقط صفحاتی که معادل شاد دارند زنده و بقیه با پیام صریح «در شاد پشتیبانی نمی‌شود» غیرفعال می‌شوند.
+
+در هر دو، باید قبل از هر ادعای موفقیت، این ۶ دروازه سبز شوند: `G1` بیلد Java/Compose سبز → `G2` بیلد JNI سبز یا حذف کامل JNI → `G3` ATTACH/RUN برنامه روی دستگاه → `G4` ورود واقعی شاد → `G5` ۲۵ سناریو با ۳ حساب → `G6` اثبات صفر درخواست تلگرام.
+
+---
+
+## ۱. تعیین قطعی: چه چیزی «موتور» است و چه چیزی «UI»
+
+### ۱.۱ آنچه باید عیناً از TGX بیاید (بدون بازنویسی)
+
+| گروه | مسیر در TGX | حجم |
+|---|---|---|
+| هستهٔ UI | `org/thunderdog/challegram/component/**`, `widget/**`, `theme/**` (تولیدشده از `.tgx-theme`), `ui/SettingsAdapter.java`, `ui/RecyclerViewController*` | چند صد فایل |
+| ناوبری | `MainActivity.java`, `navigation/NavigationController.java`, `navigation/DrawerController.java`, `navigation/ViewController.java`, `navigation/HeaderView.java` | ~۶ هزار خط |
+| صفحه‌های اصلی | `ui/ChatsController.java`, `ui/MessagesController.java`, `ui/InputView.java`, `ui/BubbleView.java` (در `component/user`), `ui/ContactsController.java`, `ui/ProfileController.java`, `ui/SettingsController.java`, `ui/EditProxyController.java`, `ui/EmojiListController.java`, `ui/ChatFolder*` | ~۳۰ هزار خط |
+| منابع | `app/src/main/res/{layout,values,values-night,menu,drawable*,xml}`، `app/src/main/other/themes/*.tgx-theme`، فونت‌ها/ایموجی‌ها | — |
+| تنظیمات بیلد TGX | `app/build.gradle.kts`، `buildSrc/**`، `properties.gradle.kts`، `version.properties`، `vkryl/**` (submodule)، `extension/{bridge,none}`، `stub/fingerprint` | — |
+
+### ۱.۲ آنچه باید حذف یا جایگزین شود (قانون «صفر تلگرام عملیاتی»)
+
+| مورد | تصمیم | دلیل |
+|---|---|---|
+| `tdlib/` (submodule) + `libtdjson.so` | **بیلد نمی‌شود؛ حذف** | TDlib/MTProto = موتور تلگرام |
+| `tgcalls/` (؟) و بخش تماس در `jni/tgvoip` | حذف از بیلد (تماس در شاد API ندارد) | طبق دستور: قابلیت بدون معادل واقعی نباید نمایش داده شود |
+| `app/jni` (ffmpeg/vpx/opus/webp/lz4/...) | **گام ۳**: ابتدا حذف از گراف بیلد تا `G3` سریع‌تر سبز شود؛ سپس در صورت لزوم فقط `image.c/emoji.cpp` (برای آواتار/ایموجی) بازگردانده شود | NDK 30 + CMake + ۱۸ submodule = بزرگ‌ترین ریسک بیلد |
+| `org.thunderdog.challegram.telegram.Tdlib` / `TdlibManager` / `TdApi` | **جایگزینی با لایهٔ شاد** (`ShadTdlibBridge`) | این تنها مرز «موتور» در TGX است |
+| Firebase/Google Play/Integrity/Recaptcha/Huawei | حذف (`extension:none`, بدون `google-services.json`) | وابستگی به سرورهای Google/تلگرام برای Push؛ اعلان‌ها با `NotificationHelper` شاد می‌آیند |
+| `org.drinkless.tdlib.**` (کلاس‌های TdApi) | **تولید stub بدون شبکه** از روی خودِ ارجاع‌های سورس | لازم برای کامپایل ۵۶۳ فایل UI |
+| `vkryl/td` (۴۹ import مثل `tgx.td.Td$...`, `tgx.td.Td$Cast`, `Td$Find`) | پیاده‌سازی سبک سمت Kotlin/Java (پاکت‌هایی که فقط داده را حمل می‌کنند) | اگر حذف شود صدها فایل UI تغییر می‌کنند (نقض «حفظ UI») |
+| `vkryl/{android,core,leveldb,annotation}` | **باید امپورت شوند** (submodule اصلی TGX؛ بدون آن‌ها TGX کامپایل نمی‌شود) | بخشی از خود TGX هستند، نه موتور تلگرام |
+
+### ۱.۳ ساختار ماژول پیشنهادی
+
+```
+Art-Sh/
+├─ app/                          ← ← ← سورس و ریسورس TGX (همان بستهٔ org.thunderdog.challegram)
+│  └─ src/main/java/org/thunderdog/challegram/**
+├─ tgx-build/                    ← buildSrc و اسکریپت‌های بیلد TGX (Java 25 / SDK 37 / NDK 30)
+├─ vkryl/{annotation,android,core,leveldb,td}   ← از submodule واقعی TGX
+├─ shad-engine/                  ← ماژول جدید Android Library: کل موتور نسخه ۱.۱۰ (shad/, accounts/, messaging/, data/, security/, notifications/)
+├─ shad-td-bridge/               ← ماژول جدید: `org.drinkless.tdlib.*` (stub تولیدشده) + `tgx.td.*` + `ShadTdlibBridge` که TdApi → ShadService نگاشت می‌کند
+├─ legacy-1.10/                  ← کد و مستندات نسخه ۱.۱۰ دست‌نخورده (مرجع؛ طبق بند ۱۴ دستور)
+└─ docs/                         ← اسناد فعلی + این طرح
+```
+
+نکتهٔ کلیدی: `shad-engine` نباید به Android UI وابسته باشد (فقط Room/OkHttp/Coroutines/Serialization/Security/Work). امروز همین‌طور است و فقط باید از `app/` به ماژول مستقل منتقل شود (مسیر بسته‌ها می‌تواند `com.xart.sh.manager.*` بماند یا به `ir.xart.shad.*` منتقل شود — انتقال بسته اختیاری و فقط برای زیبایی است، ولی تغییر import در ۱۲۰ فایل TGX لازم نیست چون TGX اصلاً به آن‌ها import ندارد).
+
+---
+
+## ۲. لایهٔ پل شاد (`shad-td-bridge`) — قلب کار
+
+### ۲.۱ چرا stub لازم است
+
+از شمارش `app/src/main/java`: **۱٬۸۲۳ کلاس متمایز `TdApi.*`** در ۵۶۳ فایل ارجاع داده می‌شوند و **۶۷۷ نقطهٔ فراخوانی** `send(new TdApi.X(...))` وجود دارد. برای کامپایل بدون TDlib، هر کلاس ارجاع‌شده باید وجود داشته باشد. راه‌حل: تولید خودکار stub از روی خود سورس:
+
+```text
+for each file:
+  هر TdApi.X → پیدا کردن همهٔ usages:
+    - new TdApi.X(...) با N آرگومان
+    - field accessها (tdlib/chat/...، obj.chatId و ...)
+    - instanceof، cast، switch روی type
+  → تولید `public static final class X extends TdApi.Object {`
+      public fields با همان نام و نوع‌های اساسی/مرجع (long, int, String, boolean, TdApi.Other, X[] ...)
+      سازنده‌های لازم (همان تعداد/ترتیب که در فراخوانی‌ها دیده شده)
+      متادیتای `constructorId` فقط به‌عنوان داده (بدون `native`)
+}
+```
+خروجی: چند ده هزار خط Java تولیدشده که **هیچ متد native ندارد** (`org.drinkless.tdlib.Client` هم به‌صورت stub محلی: `send`/`sendSync` فقط صف/لاگ بدون شبکه). در نتیجه هیچ کد بومی و هیچ TDlib لازم نیست.
+
+**ریسک‌ها و کنترل:**
+- فیلدهای ناشناخته/تایپ‌های پیچیده (مثل `TdApi.Function` hierarchy) → تولید دومرحله‌ای: اول کلاس‌ها، بعد کامپایل و رفع خطاهای فیلد (چرخهٔ خودکار: کامپایل → استخراج خطا → افزودن فیلد → تکرار).
+- `tgx.td.Td$...` (۴۹ import از `vkryl/td`) → باید یا `vkryl/td` واقعی امپورت شود (که به TDlib وابسته نیست، فقط helper است) یا معادل سبک ساخته شود. **پیشنهاد: امپورت واقعی `X-Core`/`X-Android`/`tdlib-utils` اگر بدون `libtdjson` قابل بیلد باشند؛ در غیر این صورت helperهای سبک.**
+- کلاس‌های `TdApi.Object`/`TdApi.Function` و `Client` = ۳ کلاس اصلی که خودمان می‌نویسیم.
+
+### ۲.۲ معماری اجرایی پل
+
+```
+TGX UI (Java, بدون تغییر)
+   │  TdlibManager / Tdlib.* فراخوانی‌های TdApi
+   ▼
+ShadTdlibBridge (Java/Kotlin، در ماژول bridge)
+   │  - نگاشت هر TdApi.X به فراخوانی ShadService (فقط ۲۰ RPC واقعی)
+   │  - برای بقیه کلاس‌ها: «پاسخ خالی صادق» (بدون شبکه، بدون داده جعلی)
+   │  - تبدیل Updateهای شاد → TdApi.Update* (UpdateNewMessage, UpdateChat..., UpdateConnectionState...)
+   │  - تبدیل Chat/Message/User شاد → TdApi.Chat/Message/User با شناسه‌های عددی deterministic
+   ▼
+shad-engine (کد ۱.۱۰ دست‌نخورده: IranLmsShadClient/ShadService/AccountManager/MessagingRepository/...)
+   ▼
+Shad servers (shgetdcmess.iranlms.ir, shadmessenger*.iranlms.ir, ...)
+```
+
+### ۲.۳ نگاشت شناسه‌ها (مهم‌ترین تصمیم داده‌ای)
+
+TGX روی `long`/`int53` حساب می‌کند، شاد روی GUID رشته‌ای (base64/hex) و `accountId:guid` عمل می‌کند. نگاشت پیشنهادی و پایدار:
+
+- `chatId (long)` = `hash64(accountId + ":" + shadGuid)` با تضمین عدم برخورد در `ChatIdMap` (جدول پایدار SQLite: `chat_id_long ↔ chat_id_text`)، ذخیره در Room همان `shad-engine` تا پس از ری‌استارت پایدار بماند.
+- `messageId (long)` = `hash64(accountId + ":" + shadMessageId)` با جدول نگاشت مشابه؛ برای پیام‌های محلی `local:<uuid>` از شناسهٔ منفی/بازهٔ اختصاصی استفاده شود (TGX هم برای پیام‌های در حال ارسال شناسهٔ موقت دارد).
+- `userId (long)` = `hash64(senderGuid)`؛ `self userId` از `getUserInfo`.
+- `TdApi.Chat.type` نگاشت: `shad.isGroup → ChatTypeSupergroup/BasicGroup`، `isChannel → ChatTypeSupergroup(isChannel)`، تک‌نفره → `ChatTypePrivate`.
+- `TdApi.Message.sendingState` / `MessageSendState`: `SENDING→MessageSendingStatePending`, `SENT→MessageSendingStateSent?`, `FAILED→MessageSendingStateFailed` — و **Delivered/Read فقط اگر سرور واقعاً بدهد؛ در غیر این صورت هیچ `MessageRead` مصنوعی ساخته نمی‌شود** (قید صادقانه).
+- «آواتار گرد» TGX از `AvatarView` با ایموجی/حرف اول می‌سازد؛ اگر شاد `avatarUrl` داد، همان تصویر از `downloadFile` واقعی بار می‌شود و اگر نداد، مثل خود TGX حرف اول/ایموجی.
+
+### ۲.۴ چه صفحاتی «واقعاً زنده» می‌شوند (پوشش صادقانه)
+
+از ممیزی `ui/*.java` (۹۴ کنترلر دارای ارجاع TdApi، همه با ≥۱ کلاس بی‌معادل شاد):
+
+| صفحهٔ TGX | وضعیت پیشنهادی | TdApiهای زنده‌شده |
+|---|---|---|
+| ChatsController (صفحه اصلی) | **زنده** | `GetChats/LoadChats/GetChat`, `UpdateNewMessage`, `UpdateChatPosition`, `ToggleChatIsPinned`, `ToggleChatIsMarkedAsUnread`, `GetChatFolders` (روی `Archive` ۱.۱۰) |
+| MessagesController + InputView + BubbleView (چت) | **زنده** (هستهٔ اصلی) | `GetChatHistory`, `GetMessage`, `SendMessage`, `EditMessageText`, `DeleteMessages`, `ForwardMessages`, `ViewMessages`, `SendChatAction` (اگر شاد typing بدهد؛ وگرنه خاموش) |
+| ContactsController | **زنده** | `GetContacts`, `SearchContacts`, `GetUser`, `CreatePrivateChat` |
+| ProfileController | **زنده (نسخهٔ محدود)** | `GetUser`, `GetUserFullInfo` (فقط فیلدهای واقعی شاد: نام، یوزرنیم، شماره، بیو در صورت وجود) |
+| SettingsController + زیرصفحه‌ها | **زنده (بازاستفاده از ردیف‌های TGX برای گزینه‌های واقعی)** | حساب‌ها، اعلان‌ها، ظاهر، زبان، ذخیره‌سازی، تماس‌ها، درباره/GPLv3، Proxy مستقل، Quick Messages و متغیرها (صفحات اختصاصی xArt شاد داخل همان SettingsAdapter) |
+| EditProxyController | **زنده با پیاده‌سازی مستقل** | Proxy SOCKS/HTTP واقعی برای OkHttp شاد (نه Proxy تلگرام) |
+| ChatFolder* | **زنده (نگاشت به Archive ۱.۱۰)** | فیلتر «پوشه ۱/۲» موجود |
+| EmojiListController | **جایگزین با Quick Messages** | طبق دستور قبلی: دکمهٔ ایموجی ← Quick Messages. اگر دکمه ایموجی TGX حفظ شود، Sticker/Emojiهای تلگرامی باید خالی/غیرفعال باشند تا داده جعلی نباشد |
+| Login (PhoneController + PasswordController + CountryController) | **ورود واقعی شاد** (فرم TGX، موتور ۱.۱۰) | `SetAuthenticationPhoneNumber/CheckAuthenticationCode/CheckAuthenticationPassword/GetCountries/GetCountryCode` → `ShadService.sendCode/signIn` + فرم دو مرحله‌ای |
+| CallController/CallListController/Story/SecretChat/ForumTopics/Payments/Premium/Stickers/Passport/Wallet... | **غیرفعال صادقانه** (پیام «در شاد پشتیبانی نمی‌شود» یا مخفی‌شدن ورودی‌ها مثل دکمه‌های تماس/استوری/پرمیوم) | هیچ TdApi زنده ندارند؛ stub پاسخ خالی می‌دهد |
+
+**قاعدهٔ طلایی:** هر ورودی UI که به TdApi بی‌معادل وصل است، باید یا **مخفی** شود (مثل دکمه تماس) یا با پیام صریح **غیرفعال** بماند — هرگز با دادهٔ ساختگی پر نشود.
+
+---
+
+## ۳. مراحل اجرایی به ترتیب (با دروازهٔ بیلد در هر مرحله)
+
+### مرحلهٔ ۰ — آماده‌سازی شاخه و مبنا (بدون حذف)
+- شاخهٔ `tgx-native` از `arena/f4ef1de4-art-sh` (نسخه ۱.۱۰ دست‌نخورده در `legacy-1.10/` و در تاریخ git).
+- افزودن `docs/TGX_NATIVE_AUDIT.md` و همین طرح (انجام شد روی شاخهٔ فعلی).
+- **دروازه:** هیچ (فقط مستند).
+
+### مرحلهٔ ۱ — بیلد TGX خالی از TDlib (سبز شدن UI بدون موتور)
+1. امپورت `app/src/main/java/org/thunderdog/challegram/**`, `app/src/main/res/**`, `app/src/main/other/**` از TGX@ec7971c به `app/` (فقط UI و منابع؛ بدون `Tdlib` و بدون `tdlib/`).
+2. امپورت `buildSrc`, `properties.gradle.kts`, `version.properties`, `vkryl/*` (submodule واقعی)، `extension/{bridge,none}`, `stub/fingerprint`.
+3. حذف از گراف بیلد: `tdlib`, `tgcalls`, `app/jni` (externalNativeBuild)، Firebase/Google/HMS (`extension:none`).
+4. تولید `shad-td-bridge`: `org.drinkless.tdlib.TdApi` (stubها) + `Client` بدون native + `tgx.td.*` helperها + `Tdlib`/`TdlibManager` سازگار با امضای فعلی TGX.
+5. CI جدید: Java 25، Android SDK 37، build-tools 37.0.0، Gradle 9.9.4 (بدون NDK چون JNI حذف شده)، `assembleLatestDebug`.
+- **دروازه `G1`:** کامپایل کامل Java TGX + منابع + تولید تم/زبان/ایموجی (`generateThemes`, `generateLangFunctions`, `generateEmojiSets`) سبز؛ **دروازه `G2`:** (در این مرحله N/A چون JNI حذف شده)؛ خروجی: APK که TgX باز می‌شود ولی صفحهٔ خالی/بدون حساب.
+
+### مرحلهٔ ۲ — انتقال موتور شاد ۱.۱۰ به ماژول
+1. `shad-engine/` = کپی کامل `shad/`, `accounts/`, `messaging/`, `data/`, `security/`, `notifications/`, `core/` (به‌جز UIها) + `build.gradle.kts` مستقل.
+2. تست‌های واحد موجود (`testDebugUnitTest`) منتقل و سبز شوند.
+- **دروازه:** `shad-engine:testDebugUnitTest` سبز؛ هیچ تغییر رفتاری در موتور.
+
+### مرحلهٔ ۳ — پل زندهٔ شاد برای صفحه‌های اصلی
+1. `ShadTdlibBridge`: پیاده‌سازی ۲۰ RPC شاد در پشت کلاس‌های TdApi معادل (جدول §۲.۴).
+2. اتصال `TdlibManager`/`Tdlib` TGX به پل به‌جای TDlib (همان امضاها؛ تغییر حداقلی در بدنهٔ `Tdlib.java`).
+3. ورود واقعی شاد: `PhoneController`/`PasswordController` → `AccountManager.requestCode/verifyCode`؛ افزودن حساب‌های متعدد → `TdlibManager` چندحسابی → `AccountManager` چند حساب؛ سوئیچ حساب از منوی کناری TGX.
+4. Chats/Messages/Contacts/Profile/Settings/Folders/SavedMessages واقعی؛ Quick Messages + متغیرها + شماره‌ها (صفحات اختصاصی داخل SettingsAdapter TGX).
+5. اعلان‌ها: `NotificationHelper` شاد (بدون Firebase) + `SyncWorker` + `xartsh://` deep link؛ به‌جای `NotificationController` تلگرامی.
+- **دروازه `G3`:** نصب APK روی دستگاه/امولاتور و باز شدن TGX بدون کرش؛ **`G4`:** ورود واقعی با یک حساب شاد.
+
+### مرحلهٔ ۴ — پاک‌سازی و اثبات
+1. حذف هر کد/گراف/مجوز/سرویس مربوط به تلگرام از بیلد نهایی؛ `docs/DEPENDENCY_AUDIT.md` را با grep جدید به‌روز کن (صفر endpoint، صفر SDK، صفر `.so` موتور تلگرام).
+2. GPLv3: `LICENSE` فعلی + `THIRDPARTY.md` را کامل کن (متن TGX GPLv3 و کتابخانه‌های `vkryl/*`, `X-Core`…، حذف TDlib/VoIP).
+3. **`G5`:** ۲۵ سناریوی دستگاه واقعی با ۳ حساب + جدول شواهد؛ **`G6`:** مانیتور شبکه (Charles/mitm) یا grep + تست خاموشی سرور تلگرام.
+4. APK نهایی + گزارش ۱۱ بندی.
+
+---
+
+## ۴. تخمین حجم و ریسک (بر پایهٔ شمارش، نه حدس)
+
+| مورد | اندازه |
+|---|---|
+| فایل‌های Java/Kt TGX امپورت‌شده | ۱٬۱۱۲ فایل، ۵۲۴٬۶۲۶ خط |
+| کلاس‌های TdApi stub تولیدی | ۱٬۸۲۳ کلاس (تولید خودکار؛ چند ده هزار خط) |
+| نقاط فراخوانی TdApi که باید stub-hit یا زنده شوند | ۶۷۷ نقطه در ۵۶۳ فایل (فقط بخش زنده دستی: ~۴۰–۶۰ نقطه برای ۲۰ RPC) |
+| پیاده‌سازی `vkryl/td` (۴۹ import) | یا امپورت واقعی (پیشنهاد) یا ~۴۹ helper |
+| ریسک اصلی ۱ | `org.drinkless.tdlib` stub-generation: ناشناخته‌بودن فیلد/سازنده‌ها → چرخهٔ کامپایل-خطا-تولید |
+| ریسک اصلی ۲ | `Tdlib.java` (۱۳ هزار خط) و `TdlibManager` به APIهای TDlib خیلی عمیق وابسته‌اند؛ نگاشت کامل آن‌ها بزرگ‌ترین بخش دستی است |
+| ریسک اصلی ۳ | حذف JNI: بعضی مسیرها (`image.c`, `emoji.cpp`, `views.c`) ممکن است در `Tdlib`/`ChatsController` فراخوانی شوند → باید در مرحلهٔ ۱ استخراج و stub شوند |
+| ریسک اصلی ۴ | ابزار بیلد (Java 25/SDK 37/AGP 9.5.3) روی GitHub Actions `ubuntu-latest` قابل تهیه است ولی AGP 9.x/Kotlin 2.5 ممکن است نیاز به تغییرات کوچک در اسکریپت باشد |
+| برآورد زمانی | مرحلهٔ ۱: چند دور CI (بیلد سنگین‌تر از یک اپ Compose معمولی)؛ مرحلهٔ ۳: بخش اصلی کار دستی |
+
+---
+
+## ۵. فایل‌های فعلی xArt Sh و سرنوشت آن‌ها در نسخهٔ ۱.۱۱
+
+| مسیر فعلی | سرنوشت |
+|---|---|
+| `app/src/main/java/com/xart/sh/manager/shad/**`, `accounts/**`, `messaging/**`, `data/**`, `security/**`, `notifications/**`, `core/**` | **انتقال عیناً** به ماژول `shad-engine` (هیچ بازنویسی) |
+| `app/src/main/java/com/xart/sh/manager/tgx/**` (رابط Compose نسخه ۱.۱۰) | **بازنشسته**؛ در `legacy-1.10/` نگه داشته می‌شود (نه در بیلد ۱.۱۱) |
+| `ui/screens/*`, `ui/components/*`, `ui/theme/*` نسخهٔ ۱.۱۰ | همان: بازنشسته در `legacy-1.10/` |
+| `MainActivity.kt`, `XArtApp.kt` نسخهٔ ۱.۱۰ | با `BaseApplication.kt`/`MainActivity.java` گوگل TGX جایگزین می‌شوند؛ پیکربندی `AppContainer` در یک `Initializer`/Application جدید نگه داشته می‌شود |
+| `app/src/main/res/values/strings.xml` فعلی | حذف؛ `strings.xml` TGX + رشته‌های فارسی اضافه‌شده در `values-fa` جدید (GPLv3 اجازه می‌دهد؛ نام اپ «xArt Sh») |
+| `LICENSE`, `THIRDPARTY.md`, `docs/*` | نگه‌داری و به‌روزرسانی |
+
+---
+
+## ۶. تصمیم‌هایی که فقط کاربر باید بگیرد (قبل از شروع کدنویسی)
+
+1. **گزینهٔ A یا B** (TGX کامل با صفحات زندهٔ محدود در برابر پوشش کامل‌تر).
+2. **آیا `tgcalls`/VoIP و JNI می‌توانند حذف شوند؟** (پیشنهاد: بله، چون شاد API تماس ندارد و قید صفر تلگرام).
+3. **آیا `vkryl/td` واقعی امپورت شود** (پیشنهاد بله؛ بخشی از خود TGX و بدون TDlib قابل بیلد است) یا helperهای سبک؟
+4. **آیا نام بسته/اپ `org.thunderdog.challegram` بماند یا `com.xart.sh.manager`؟** (پیشنهاد: `applicationId` = `com.xart.sh.manager`، ولی پکیج‌های داخلی TGX دست‌نخورده تا هزاران import تغییر نکند. `SHA` و امضای نصب: نسخهٔ ۱.۱۰ با `com.xart.sh.manager.debug` امضا شده؛ تغییر `applicationId`/امضا باعث نصب موازی می‌شود و باید در گزارش نصب ذکر شود.)
+5. **ترتیب اولویت صفحه‌ها** برای زنده‌سازی: پیشنهاد `Login → Chats → Messages → Contacts → Settings → Profile → Saved/Folders/QuickMessages/Proxy`.
+
+---
+
+## ۷. وضعیت صادقانه کنونی (بدون تعارف)
+
+- هیچ‌کدام از مراحل §۳ انجام نشده‌اند؛ این سند فقط طرح است.
+- نسخهٔ ۱.۱۰ روی شاخهٔ `arena/f4ef1de4-art-sh` دست‌نخورده و قابل بیلد است (Release `v1.10`, APK `app-debug.apk`, build 77).
+- تنها کار جدید این دور: ممیزی واقعی سورس TGX (`docs/TGX_NATIVE_AUDIT.md`) و این طرح.
+- هیچ ادعایی دربارهٔ «Telegram X به‌عنوان رابط اصلی» تا اجرای مرحله‌های ۱ و ۳ و سبز شدن G1–G6 مجاز نیست.
