@@ -29,10 +29,16 @@ Application ID: `com.xart.sh.manager` | versionName `1.09` | versionCode `109` |
 | `KNOWN_ISSUES.md` | محدودیت‌های صادقانه (WebSocket، تیک دوم، ...) |
 | `BUILD.md` | دستورالعمل بیلد محلی و CI |
 
+## APK نسخه ۱.۰۹
+- لینک مستقیم دانلود (GitHub Release `v1.09`, build 73, ۲۰٫۵ MB):
+  https://github.com/xArt-m/Art-Sh/releases/download/v1.09/app-debug.apk
+- صفحه release: https://github.com/xArt-m/Art-Sh/releases/tag/v1.09
+- ساخته‌شده توسط GitHub Actions run `52716782441` پس از موفقیت `:app:testDebugUnitTest` و `:app:assembleDebug` (امضای Debug؛ برای Release امضاشده تنظیم Secrets keystore لازم است).
+
 ## بیلد
 CI در `.github/workflows/android.yml` تست واحد و APK دیباگ را می‌سازد و در Artifacts (`xArt-Sh-1.09-debug`) قرار می‌دهد؛ با اجرای workflow و فعال‌سازی `publish_release`، APK به‌عنوان Release Asset منتشر می‌شود.
 محلی: JDK 17 + Android SDK 34 + Gradle 8.7 ← `gradle :app:testDebugUnitTest` و `gradle :app:assembleDebug`.
 
 ## وضعیت تست (صادقانه)
-- ✅ تست واحد و کامپایل کامل + تولید APK توسط GitHub Actions.
+- ✅ تست واحد (`:app:testDebugUnitTest`)، کامپایل کامل و تولید APK (`:app:assembleDebug`) در GitHub Actions — run `52716782441` / Release `v1.09` موفق بودند.
 - ⏳ **تست واقعی با ۳ حساب شاد روی گوشی کاربر داخل ایران اجرا نشده است** (محیط توسعه به سرورهای شاد دسترسی جغرافیایی ندارد، دستگاه اندروید و حساب واقعی در دسترس نیست). تا اجرای `docs/ACCEPTANCE_TEST.md` و ثبت نتایج، اتصال زنده را «تأییدشده» اعلام نمی‌کنیم و هیچ تست Mock را به‌عنوان تست واقعی گزارش نمی‌دهیم.
