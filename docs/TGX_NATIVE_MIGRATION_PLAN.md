@@ -331,3 +331,51 @@ TGX روی `long`/`int53` حساب می‌کند، شاد روی GUID رشته�
 - `ShadBootstrap` (`03ed6e4`): خطای ساخت موتور شاد در `Application.onCreate` دیگر اپ را نمی‌کشد؛ لاگ می‌شود و درخواست‌های شاد ۵۰۱/۵۰۳ صادقانه پاسخ می‌گیرند.
 
 **وضعیت تأیید:** `grep` نشان می‌دهد **صفر** متد `native` و **صفر** `System.loadLibrary` در کل `app/src`, `vkryl`, `extension` باقی مانده. CI روی `701a3ff` (اجرای `52819105208`) و `03ed6e4` (اجرای `52821467990`) هر دو `success` و APK منتشرشده در `v1.11-build-114` شامل همین اصلاح است.
+
+---
+
+## ۱۱. گزارش رفع اشکال «اپ باز نمی‌شود» — لایهٔ دوم (build 121)
+
+پس از حذف JNI (بخش ۱۰) اپ **باز هم** بلافاصله بسته می‌شد. این بار علت یک **ترتیب اشتباه در راه‌اندازی** بود، نه کد native.
+
+### ۱۱.۱ زنجیرهٔ دقیق (قبل از اصلاح)
+
+```
+BaseApplication.onCreate()                       [BaseApplication.kt:63]
+ ├─ AppContext.init(applicationContext)         [AppContext.kt:22]
+ │   └─ initApplication() → initApplicationImpl()   [AppState.kt:39]
+ │       ├─ Settings.instance()                     [AppState.kt:51]
+ │       │   └─ new Settings() → applyLogSettings(true)   [Settings.java:928]
+ │       │       └─ Client.execute(new TdApi.SetLogStream(...))   [Settings.java:780]
+ │       │           └─ dispatcher == null  ← ShadAdapter هنوز نصب نشده!
+ │       │           └─ throws Client.ExecutionException(501)
+ │       │       └─ catch → Tracer.onTdlibFatalError(...)  [Settings.java:783]
+ │       │           └─ Tracer.onFatalError(..., TDLIB_HANDLER_ERROR)  [Tracer.java:154]
+ │       │               └─ throwErrorOnAnotherThread()  [Tracer.java:43]
+ │       │                   └─ throwError(); System.exit(1)      [Tracer.java:45]
+ │       └─ TdlibManager.instance()                 [AppState.kt:89]
+ │           └─ ClientHolder.init() → client.send(SetTdlibParameters)
+ │               └─ پاسخ Error → Tracer.onTdlibFatalError → System.exit(1)  [Tdlib.java:344]
+ └─ ShadBootstrap.install(applicationContext)    [BaseApplication.kt:68]  ← خیلی دیر
+```
+
+نتیجه: **APK نصب می‌شد و اپ بلافاصله بعد از اجرا بسته می‌شد** (exit code 1، بدون دیالوگ کرش).
+
+### ۱۱.۲ اصلاح
+
+| فایل | تغییر |
+|---|---|
+| `BaseApplication.kt` | `ShadBootstrap.install(applicationContext)` **قبل از** `AppContext.init(applicationContext)` |
+| `tdlib/.../Client.java` | `execute()` وقتی dispatcher نصب نیست: درخواست‌های صرفاً محلی لاگر TDLib (`SetLogStream`, `SetLogVerbosityLevel`, `SetLogTagVerbosityLevel`, `AddLogMessage`, `GetLogTags`, `GetLogVerbosityLevel`, `GetLogTagVerbosityLevel`) پاسخ محلی واقعی می‌گیرند؛ بقیه همچنان `Error(501)` صادقانه |
+| `shad/ShadAdapter.kt` | `dispatchSync`: افزودن `GetLogTagVerbosityLevel`؛ `install()` پذیرش container تهی |
+| `shad/ShadBootstrap.kt` | نصب آداپتور حتی وقتی موتور شاد بالا نیامد (پاسخ درست `503`) |
+| `unsorted/Settings.java` | خطای `SetLogStream` دیگر کشنده نیست؛ فقط لاگ و ثبت می‌شود |
+| `telegram/Tdlib.java` | `SetTdlibParameters` ردشده و استثنای داخل callback درخواست، ثبت می‌شوند نه `System.exit(1)`؛ پس از ردشدن handshake یک `GetAuthorizationState` هم زده می‌شود تا UI صفحهٔ «وارد نشده» نشان دهد نه صفحهٔ خالی |
+| `unsorted/AppState.kt` | ثبت استدلال‌ها و استثنای واقعی قبل از `Tracer.onLaunchError` |
+| `unsorted/StartupCrashLogger.kt` (جدید) | اولین دستور `BaseApplication.onCreate`؛ ثبت هر خطای startup در `Android/data/<pkg>/files/logs/xart-startup-crash.txt` + `files/logs/xart-startup-crash.txt`، نشانگر مراحل در `xart-startup-trace.txt`، زنجیره‌کردن uncaught handler. هیچ استثنای کشنده‌ای را نمی‌بلعد. |
+
+### ۱۱.۳ وضعیت تأیید (صادقانه)
+
+- **تأییدشده:** علت با خواندن کد به‌صورت قطعی مشخص شد (ترتیب بالا)؛ CI روی کامیت `1f0896e` سبز است؛ Release `v1.11-build-121` با ۴ APK منتشر شد.
+- **تأیید نشده:** اجرای واقعی روی دستگاه. در این محیط دستگاه اندروید / emulator / adb وجود ندارد و دانلود دارایی Release با ابزار محلی مسدود است؛ بنابراین «رسیدن به صفحهٔ اصلی» فقط با نصب همین build 121 روی گوشی قابل تأیید است.
+- **اگر build 121 باز هم بسته شد:** فایل `Android/data/org.thunderdog.challegram/files/logs/xart-startup-crash.txt` (یا `files/logs/xart-startup-crash.txt`) و `xart-startup-trace.txt` آخرین مرحلهٔ رسیده‌شده و stack trace دقیق را دارند؛ همان دو فایل برای تشخیص کافی‌اند.
