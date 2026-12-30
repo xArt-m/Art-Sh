@@ -170,7 +170,15 @@ public class Log {
       return isCapturing;
     }
   }
-  private static native boolean startCaptureImpl ();
+  // xArt Sh 1.11: pure-Java replacement of the tgxjni log capture. The log
+  // file is the in-memory buffer; endCapture() writes it to the logs dir.
+  private static final StringBuilder captureBuffer = new StringBuilder();
+  private static boolean startCaptureImpl () {
+    synchronized (captureBuffer) {
+      captureBuffer.setLength(0);
+      return true;
+    }
+  }
 
   /**
    * Ends a log capture.
@@ -190,7 +198,25 @@ public class Log {
       }
     }
   }
-  private static native String endCaptureImpl ();
+  private static String endCaptureImpl () {
+    String captured;
+    synchronized (captureBuffer) {
+      captured = captureBuffer.toString();
+      captureBuffer.setLength(0);
+    }
+    File logDir = getLogDir();
+    if (logDir == null || captured.isEmpty()) {
+      return "";
+    }
+    File out = new File(logDir, "capture_" + System.currentTimeMillis() + ".txt");
+    try (PrintWriter writer = new PrintWriter(out, "UTF-8")) {
+      writer.print(captured);
+      return out.getAbsolutePath();
+    } catch (IOException e) {
+      android.util.Log.e(LOG_TAG, "Unable to write log capture", e);
+      return "";
+    }
+  }
 
   public static boolean isCapturing () {
     synchronized (Log.class) {
@@ -280,7 +306,17 @@ public class Log {
       endCapture();
     }
   }
-  private static native void closeLogImpl ();
+  // xArt Sh 1.11: the C++ logger is not bundled, so the file sink is closed
+  // here (the (tag, level, msg) lines are written by logToFileImpl below).
+  private static void closeLogImpl () {
+    synchronized (Log.class) {
+      if (logWriter != null) {
+        logWriter.flush();
+        logWriter.close();
+        logWriter = null;
+      }
+    }
+  }
 
   // Output listeners
 
@@ -495,7 +531,9 @@ public class Log {
       Settings.instance().putInt(Settings.KEY_LOG_LEVEL, level);
     }
   }
-  private static native void setLogLevelImpl (int level);
+  // xArt Sh 1.11: no C++ logger to configure; the level is kept in `level`
+  // and enforced by checkPermission().
+  private static void setLogLevelImpl (int level) { }
 
   public static boolean checkSetting (int setting) {
     if (!loaded) {
@@ -550,7 +588,7 @@ public class Log {
       Settings.instance().putLong(Settings.KEY_LOG_TAGS, tags);
     }
   }
-  private static native void setLogTagsImpl (long flags);
+  private static void setLogTagsImpl (long flags) { }
 
   public static boolean checkLogLevel (int level) {
     return level <= getLogLevel();
@@ -587,8 +625,42 @@ public class Log {
     throw new AssertionError(level);
   }
 
-  public static native String getLogTag (int tag);
-  public static native String getLogTagDescription (int tag);
+  // xArt Sh 1.11: tag names come from the Java constants (the native table is
+  // not bundled). Unknown bits return null, exactly like the native lookup.
+  public static String getLogTag (int tag) {
+    switch (tag) {
+      case TAG_NETWORK_STATE: return "NETWORK_STATE";
+      case TAG_VOIP: return "VOIP";
+      case TAG_FCM: return "FCM";
+      case TAG_MESSAGES_LOADER: return "MESSAGES_LOADER";
+      case TAG_INTRO: return "INTRO";
+      case TAG_IMAGE_LOADER: return "IMAGE_LOADER";
+      case TAG_SPEED_TEXT: return "SPEED_TEXT";
+      case TAG_YOUTUBE: return "YOUTUBE";
+      case TAG_CRASH: return "CRASH";
+      case TAG_GIF_LOADER: return "GIF_LOADER";
+      case TAG_CAMERA: return "CAMERA";
+      case TAG_VOICE: return "VOICE";
+      case TAG_EMOJI: return "EMOJI";
+      case TAG_LUX: return "LUX";
+      case TAG_VIDEO: return "VIDEO";
+      case TAG_ROUND: return "ROUND";
+      case TAG_COMPRESS: return "COMPRESS";
+      case TAG_CONTACT: return "CONTACT";
+      case TAG_PAINT: return "PAINT";
+      case TAG_PLAYER: return "PLAYER";
+      case TAG_NDK: return "NDK";
+      case TAG_ACCOUNTS: return "ACCOUNTS";
+      case TAG_TDLIB_FILES: return "TDLIB_FILES";
+      case TAG_TDLIB_OPTIONS: return "TDLIB_OPTIONS";
+      default: return null;
+    }
+  }
+
+  public static String getLogTagDescription (int tag) {
+    String name = getLogTag(tag);
+    return name != null ? name : "Unknown tag";
+  }
 
   private static @Nullable BaseThread preparePool () {
     if (pool == null) {
@@ -674,17 +746,47 @@ public class Log {
       }
     }
   }
-  private static native void logToFileImpl (int tag, int level, String msg);
+  // xArt Sh 1.11: pure-Java replacement of the tgxjni file logger.
+  private static PrintWriter logWriter;
+  private static void logToFileImpl (int tag, int level, String msg) {
+    if (isCapturing) {
+      synchronized (captureBuffer) {
+        captureBuffer.append(msg).append('\n');
+      }
+    }
+    synchronized (Log.class) {
+      File logDir = getLogDir();
+      if (logDir == null) {
+        return;
+      }
+      if (logWriter == null) {
+        try {
+          logWriter = new PrintWriter(new java.io.FileWriter(
+            new File(logDir, "xart-sh.log"), true), false);
+        } catch (IOException e) {
+          android.util.Log.e(LOG_TAG, "Unable to open log file", e);
+          return;
+        }
+      }
+      logWriter.println(msg);
+      logWriter.flush();
+    }
+  }
 
-  private static native void setInternalValues (String logDir,
-                                                String osArch,
-                                                String appVersionSignature, int appVersionCode,
-                                                int sdkVersion, String sdkVersionName,
-                                                String deviceModel, String deviceBrand, String deviceDisplay, String deviceProduct, String deviceManufacturer,
-                                                String deviceFingerprint,
-                                                int screenWidth, int screenHeight, float density);
+  // xArt Sh 1.11: the C++ logger's internal values are not needed by the
+  // pure-Java sink; the device string is built on demand by
+  // getDeviceInformationString() instead.
+  private static void setInternalValues (String logDir,
+                                         String osArch,
+                                         String appVersionSignature, int appVersionCode,
+                                         int sdkVersion, String sdkVersionName,
+                                         String deviceModel, String deviceBrand, String deviceDisplay, String deviceProduct, String deviceManufacturer,
+                                         String deviceFingerprint,
+                                         int screenWidth, int screenHeight, float density) { }
 
-  private static native String getDeviceInformation ();
+  private static String getDeviceInformation () {
+    return getDeviceInformationString();
+  }
 
   public static String getDeviceInformationString () {
     return String.format(

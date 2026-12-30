@@ -51,25 +51,35 @@ public class TgCallsController extends VoIPInstance {
     return ptr;
   }
 
-  private native long newInstance (
+  /*
+   * xArt Sh 1.11 — the tgcalls native library is NOT built (Shad has no call
+   * API; VoIP is out of scope, see docs/TGX_NATIVE_AUDIT.md). Each former
+   * native method is replaced by an honest stub: newInstance() returns 0 so
+   * the call path fails fast instead of throwing UnsatisfiedLinkError, and
+   * every other operation is a no-op with a neutral return value.
+   */
+
+  private long newInstance (
     @NonNull String version,
     @NonNull CallConfiguration configuration,
     @NonNull CallOptions options,
     @Nullable byte[] opusDnnWeights
-  );
+  ) {
+    return 0;
+  }
 
-  private native long preferredConnectionId (long ptr);
-  private native @Nullable String lastError (long ptr);
-  private native @Nullable String debugLog (long ptr);
-  private native void fetchNetworkStats (long ptr, NetworkStats out);
+  private long preferredConnectionId (long ptr) { return 0; }
+  private @Nullable String lastError (long ptr) { return "tgcalls is not bundled"; }
+  private @Nullable String debugLog (long ptr) { return null; }
+  private void fetchNetworkStats (long ptr, NetworkStats out) { }
 
-  private native void processIncomingSignalingData (long ptr, byte[] buffer);
+  private void processIncomingSignalingData (long ptr, byte[] buffer) { }
 
-  private native void updateNetworkType (long ptr, @CallNetworkType int newType);
-  private native void updateMicrophoneDisabled (long ptr, boolean isDisabled);
-  private native void updateEchoCancellationStrength (long ptr, int strength);
-  private native void updateAudioOutputGainControlEnabled (long ptr, boolean isEnabled);
-  private native void destroyInstance (long ptr);
+  private void updateNetworkType (long ptr, @CallNetworkType int newType) { }
+  private void updateMicrophoneDisabled (long ptr, boolean isDisabled) { }
+  private void updateEchoCancellationStrength (long ptr, int strength) { }
+  private void updateAudioOutputGainControlEnabled (long ptr, boolean isEnabled) { }
+  private void destroyInstance (long ptr) { }
 
   @Override
   public String getLibraryName () {
