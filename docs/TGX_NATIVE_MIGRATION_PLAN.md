@@ -279,3 +279,32 @@ TGX روی `long`/`int53` حساب می‌کند، شاد روی GUID رشته�
 3. **`TdlibOptions` (۸۷۵ خط)** و بخش زیادی از `tgx/td/client/**` گزینه‌های TDlib را به `TdApi.SetOption` می‌فرستند؛ در گام آداپتور باید یا به تنظیمات محلی شاد نگاشت شوند یا صریحاً غیرفعال شوند.
 4. **دارایی‌های native محور** (رمزگشای GIF/Lottie/WebM، `image.c` blur/pin، emoji suggestions، syntax highlight، WebP) با `N.*` native غیرفعال‌اند؛ اگر صفحه‌ای فعال به آن‌ها نیاز دارد باید در G2/G3 تصمیم‌گیری شود (طبق قید کاربر: قابلیت اصلی شاد قربانی نشود).
 5. **بازبینی کدهای مردهٔ TGX** که به سرورهای تلگرام اشاره می‌کنند (مثل `t.me/…`، `telegram.org`, `Test.java`, `ChangeLogList`) — در G6 باید اثبات شود در مسیر اجرایی هیچ درخواستی به سرورهای تلگرام نمی‌رود؛ فعلاً `Client` و TDLib عملیاتی وجود ندارد.
+
+---
+
+## ۹. گزارش مرحلهٔ ۲ — آداپتور شاد روی موتور واقعی
+
+**تاریخ:** ۲۰۲۶-۱۲-۳۰ · **شاخه:** `arena/f4ef1de4-art-sh` · **کامیت‌های کلیدی:** `edd1bb7` (سیم‌کشی)، `9c28a69` (رفع خطاهای کامپایل)، `9be6042` (CI ریزورس/مانیفست)، `5c3e908` (مستند `docs/SHAD_ADAPTER.md`)، `cfa7e0c`/`dae30af`/`df41a12` (وضعیت احراز هویت، زبان، قفل پیوند)
+
+### ۹.۱ چه چیزی اکنون واقعاً وصل است
+
+- `org.drinkless.tdlib.Client` دیگر یک stub بی‌اثر نیست: یک نخ کارگر واحد «TDLib thread»، صف درخواست، مسیر `execute()` محلی و `deliverUpdate()` دارد؛ هر درخواست به `Client.Dispatcher` می‌رسد و در نبود هندلر `TdApi.Error(501, …)` برمی‌گردد.
+- `ShadBootstrap.install()` در `BaseApplication.onCreate()` (بعد از `AppContext.init`) موتور واقعی را می‌سازد (`ShadEngineContainer.init`)، `ShadAdapter` را به‌عنوان dispatcher نصب می‌کند و `ShadSyncWorker` را زمان‌بندی می‌کند.
+- `ShadAdapter` + `ShadSlot`: ماشین حالت احراز هویت (`WaitPhoneNumber` → `WaitCode` → (`WaitPassword`) → `Ready` / `LoggingOut` → `Closed`) روی `AccountManager.requestCode/verifyCode/removeAccount` واقعی؛ `UpdateAuthorizationState` بلافاصله بعد از `SetTdlibParameters` **push** می‌شود (تلگرام X هرگز `GetAuthorizationState` را صدا نمی‌زند).
+- پیوند حساب: شاخص حساب TGX از `SetTdlibParameters.databaseDirectory` (`…/tdlib` = ۰، `…/tdlib<N>` = N) استخراج و به N-اُمین حساب شاد (ترتیب `createdAt`) متصل می‌شود؛ حساب تازه‌وارد‌شده صریحاً bind می‌شود؛ `LogOut` حساب شاد را حذف می‌کند.
+- جدول کامل درخواست‌ها و صداقت هر پاسخ در `docs/SHAD_ADAPTER.md` (§۵) ثبت شد: REAL / LOCAL / EMPTY / 404 / 501.
+- ارسال پیام: پاسخ فوری «پیام در حال ارسال» (Pending) و سپس `UpdateMessageSendSucceeded` فقط بعد از دریافت شناسهٔ واقعی سرور یا `UpdateMessageSendFailed` با متن خطای خود شاد.
+- تاریخچه: پنجرهٔ ۱۰۰ پیام آخر که واقعاً از سرور گرفته شده؛ `onlyLocal=true` فقط از همان پنجره پاسخ می‌دهد (و در نبود آن خالی، تا TGX با `onlyLocal=false` دوباره بپرسد)؛ `totalCount` اندازهٔ صفحهٔ برگشتی است.
+- فایل: `DownloadFile` با `downloadFile` واقعی شاد، نوشتن در کش برنامه و `UpdateFile`؛ `UpdateDeleteMessages`/`UpdateMessageContent`/`UpdateChatReadInbox` فقط بعد از تأیید سرور.
+- مانیفست: نسخهٔ ۴۵۲ خطی مشتق از TGX (`BaseApplication`، `@mipmap/app_launcher`، `@string/AppName`، سرویس‌ها/گیرنده‌ها/پروایدرهای TGX) بدون هیچ میزبان تلگرامی (`t.me`/`tx.me`/`telegram.me`/`telegram.dog`)، بدون کلید Maps و با توضیح بازنویسی‌شدهٔ FGS.
+- CI: علاوه بر کامپایل، `:app:processLatestDebugResources` و `:app:processLatestDebugMainManifest` هم اجرا می‌شوند تا خطای مانیفست/ریسورس (که کامپایل‌تنها هرگز نمی‌دید) بیلد را بشکند.
+
+### ۹.۲ آنچه هنوز صادقانه باز است
+
+1. **تست اجرای واقعی روی دستگاه با ۳ حساب شاد انجام نشده** (این محیط دستگاه اندروید و دسترسی به سرورهای شاد ندارد). تنها سطح اثبات‌شده: کامپایل + اعتبارسنجی مانیفست/ریسورس در GitHub Actions. پروتکل دقیق: `docs/ACCEPTANCE_TEST.md`.
+2. **بدون کانال realtime:** پروتکل شاد درخواست/پاسخ است؛ پیام تازه با `ShadSyncWorker` (۱۵ دقیقه) و هنگام باز کردن گفتگو دیده می‌شود.
+3. **تیک تحویل/خواندن برای پیام‌های ارسالی وجود ندارد** (شاد چنین نشانگری برنمی‌گرداند و ساخته نمی‌شود).
+4. **عمق تاریخچه** محدود به پنجرهٔ برگشتی `getMessages` است (شاد cursor «قدیمی‌تر از پیام X» ندارد).
+5. **`GetChatMessageCount`** اندازهٔ پنجرهٔ بارگذاری‌شده است، نه شمار کل واقعی.
+6. **رسانه‌ها** همه به‌صورت حباب سند با نام/MIME/حجم واقعی و بایت‌های واقعی نمایش داده می‌شوند؛ خط لولهٔ تصویر بندانگشتی و آواتار گفتگو هنوز سیم‌کشی نشده.
+7. **قابلیت‌های اختصاصی تلگرام** (پوشه‌ها، سنجاق، نام‌کاربری عمومی، لغو دانلود، چت مخفی، تماس، ربات، نظرسنجی، استوری، موضوع گفتگو، واکنش، ترجمه، پرداخت و …) با `TdApi.Error(501/404)` پاسخ می‌گیرند — هیچ `Ok` جعلی نیست.
