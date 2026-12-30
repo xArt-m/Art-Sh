@@ -6,9 +6,9 @@
 // See docs/TGX_NATIVE_MIGRATION_PLAN.md and docs/ADAPTER_MAPPING.md.
 plugins {
   id("java-toolchain-convention")
-  // v1.10's engine is Kotlin 2.x; this module uses the Kotlin Android plugin
-  // without the SDK flavor dimension (it is a plain JVM/Android library).
-  alias(libs.plugins.kotlin.android)
+  // AGP 9 compiles Kotlin with its built-in Kotlin support (same mode the Telegram X
+  // app module uses), so org.jetbrains.kotlin.android must NOT be applied here.
+  id("com.android.library")
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.kotlin.ksp)
 }
@@ -16,7 +16,6 @@ plugins {
 android {
   namespace = "com.xart.sh.manager.engine"
   compileSdk = 37
-
   defaultConfig {
     minSdk = 26
   }
@@ -25,6 +24,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
   }
+
+  buildToolsVersion = "37.0.0"
 
   buildFeatures {
     buildConfig = false
@@ -35,13 +36,6 @@ android {
     // but do not treat engine warnings as errors.
     abortOnError = false
   }
-}
-
-kotlin {
-  compilerOptions {
-    jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
-  }
-  jvmToolchain(25)
 }
 
 dependencies {
