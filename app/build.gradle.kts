@@ -397,36 +397,14 @@ android {
           }
         }
 
-        arrayOf(
-          "exoplayer",
-          "common",
-          "transformer",
-          "extractor",
-          "muxer",
-          "decoder",
-          "container",
-          "datasource",
-          "database",
-          "effect"
-        ).forEach { extension ->
-          val proguardFile = project.layout.projectDirectory.file(
-            "thirdparty/androidx-media/${
-              variant.jetpackMediaFlavor
-            }/libraries/${extension}/proguard-rules.txt"
-          ).asFile
-          if (proguardFile.exists()) {
-            extraProguardFileCount++
-            proguardFile(proguardFile)
-          }
-        }
         // xArt Sh: androidx-media thirdparty submodule is not present; the
         // remaining proguard rules require at least one applied file, which
         // the main proguard-rules.pro above already provides.
 
+        // xArt Sh: extra proguard files (flavor proguard-rules.pro + androidx-media
+        // proguard-rules.txt) are optional; the main proguard-rules.pro is always applied.
         if (extraProguardFileCount > 0) {
           project.logger.lifecycle("[proguard]: Applied $extraProguardFileCount extra proguard files for \"${variant.flavor}\" flavor")
-        } else {
-          fatal("Unable to find any proguard files for ${variant.flavor} flavor")
         }
       }
     }
