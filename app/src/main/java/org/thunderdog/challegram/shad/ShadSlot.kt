@@ -200,6 +200,20 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
      */
     private fun onSetParameters(q: TdApi.SetTdlibParameters): TdApi.Object? {
         adapter.tgxAccountIdFromDirectory(q.databaseDirectory)?.let { tgxAccountId = it }
+        // Telegram X never calls GetAuthorizationState: it waits for the
+        // UpdateAuthorizationState pushed by TDLib right after
+        // SetTdlibParameters. Emit it from the slot's IO scope (never inline,
+        // because the answer to SetTdlibParameters must go out first).
+        val container = adapter.engineOrNull()
+        if (container != null) {
+            scope.launch {
+                try {
+                    ensureBound(container)
+                } catch (e: Throwable) {
+                    Log.e("ShadSlot", "binding failed after SetTdlibParameters", e)
+                }
+            }
+        }
         return TdApi.Ok()
     }
 
