@@ -624,6 +624,7 @@ android {
         ))
 
         // xArt Sh: OpenSSL header probing removed (no TDlib/OpenSSL native import).
+      }
 
       val extraFolders = findExtraFolders(sdkVariant)
       extraFolders.forEach { folderName ->
