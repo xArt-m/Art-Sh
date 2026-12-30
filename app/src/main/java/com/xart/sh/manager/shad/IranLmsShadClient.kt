@@ -444,8 +444,7 @@ class IranLmsShadClient(
             fileSize = (fileObj?.longOrNull("size", "file_size") ?: 0L)
                 .let { if (it == 0L) longIn(srcs, "file_size", "size") else it },
             dcId = fileObj?.intOrNull("dc_id") ?: 0,
-            accessHash = fileObj?.str("access_hash_rec", "access_hash") ?: "",
-            seenCount = longIn(srcs, "seen_count", "seen", "is_seen", "seenCount").toInt()
+            accessHash = fileObj?.str("access_hash_rec", "access_hash") ?: ""
         )
     }
 

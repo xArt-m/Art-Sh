@@ -69,7 +69,7 @@ data class Chat(
     val isMuted: Boolean = false,
     val contactPhone: String = "",
     val contactUsername: String = "",
-    val lastMessageStatus: MessageStatus = MessageStatus.READ
+    val lastMessageStatus: MessageStatus = MessageStatus.SENT
 )
 
 @Entity(

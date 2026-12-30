@@ -187,6 +187,7 @@ class MessagingRepository(
                 lastMessageAt = if (c.lastMessageAt > 0) c.lastMessageAt else existing?.lastMessageAt ?: 0L,
                 unreadCount = c.unreadCount,
                 archive = existing?.archive ?: Archive.MAIN,
+                lastMessageStatus = existing?.lastMessageStatus ?: MessageStatus.SENT,
                 contactPhone = c.contactPhone.ifBlank { existing?.contactPhone ?: "" },
                 contactUsername = c.contactUsername.ifBlank { existing?.contactUsername ?: "" }
             )
@@ -297,6 +298,16 @@ class MessagingRepository(
         val client = accounts.clientFor(account)
         val chatId = "${account.id}:$chatGuid"
         val messages = client.getMessages(chatGuid, limit)
+        // Incoming rows first seen in this sync follow the server's own
+        // per-chat unread count: when Shad reports 0 unread these were
+        // already seen-marked (e.g. by our own confirmed seenChats) and
+        // must not resurrect as unread after a refresh. Unknown chat
+        // row -> assume unread (never falsely READ).
+        val incomingStatus = if ((db.chatDao().byId(chatId)?.unreadCount ?: 1) == 0) {
+            MessageStatus.READ
+        } else {
+            MessageStatus.SENT
+        }
         val freshIncoming = ArrayList<ShadMessageInfo>()
         for (m in messages) {
             // A message without a server id can never be seen-marked,
@@ -304,15 +315,18 @@ class MessagingRepository(
             if (m.messageId.isBlank()) continue
             val id = "${account.id}:${m.messageId}"
             val existing = db.messageDao().byId(id)
-            // Status comes ONLY from server data: a server-listed own
-            // message is at least DELIVERED; READ requires the server's
-            // own seen marker (seenCount) — never a guess, and never
-            // downgraded once READ.
+            // Server truth only — no invented states. Audited across
+            // darkob, aioshad and Esi098/Shad-api: Shad's getMessages
+            // payload carries NO per-message delivered/read marker for
+            // own messages (the protocol's only read signal is the
+            // channel view-count RPC). So a server-listed own message
+            // is SENT, never DELIVERED/READ on a guess. Incoming rows
+            // keep their locally confirmed state; first-seen incoming
+            // rows follow the server unread count computed above.
             val status = when {
-                m.isMine && m.seenCount > 0 -> MessageStatus.READ
-                existing?.status == MessageStatus.READ -> MessageStatus.READ
-                m.isMine -> MessageStatus.DELIVERED
-                else -> existing?.status ?: MessageStatus.SENT
+                m.isMine -> MessageStatus.SENT
+                existing != null -> existing.status
+                else -> incomingStatus
             }
             db.messageDao().insertIgnore(
                 Message(
@@ -333,9 +347,6 @@ class MessagingRepository(
                     status = status
                 )
             )
-            if (m.isMine && m.seenCount > 0 && existing?.status != MessageStatus.READ) {
-                db.messageDao().setStatus(id, MessageStatus.READ)
-            }
             if (existing == null && !m.isMine) freshIncoming += m
         }
         val newest = messages.maxByOrNull { it.timestamp }
@@ -345,7 +356,10 @@ class MessagingRepository(
                 db.chatDao().upsert(
                     chat.copy(
                         lastMessage = newest.text.ifBlank { chat.lastMessage },
-                        lastMessageAt = newest.timestamp
+                        lastMessageAt = newest.timestamp,
+                        // No verified own-message read signal exists, so
+                        // the list preview never shows a read tick.
+                        lastMessageStatus = MessageStatus.SENT
                     )
                 )
             }

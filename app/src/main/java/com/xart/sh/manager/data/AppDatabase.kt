@@ -35,9 +35,22 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Own-message READ/DELIVERED had been derived from an unverified
+        // guessed payload field. Shad provides no verified per-message
+        // read/delivered signal in getMessages (darkob/aioshad audit),
+        // so those unverified states are demoted to SENT (single tick).
+        // Incoming READ rows are kept: they were written only after our
+        // own seenChats call was confirmed by the server.
+        db.execSQL("UPDATE messages SET status = 'SENT' WHERE isMine = 1 AND status IN ('READ', 'DELIVERED')")
+        db.execSQL("UPDATE chats SET lastMessageStatus = 'SENT' WHERE lastMessageStatus = 'READ'")
+    }
+}
+
 @Database(
     entities = [ShadAccount::class, Chat::class, Message::class, QuickMessage::class, PhoneReply::class, TwoStepCredential::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -56,7 +69,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "xart-sh.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }

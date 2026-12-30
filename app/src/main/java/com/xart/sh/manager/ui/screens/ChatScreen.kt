@@ -1154,7 +1154,11 @@ private fun MessageBubble(
                             Icon(
                                 if (message.status == MessageStatus.READ) Icons.Filled.DoneAll else Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = if (message.status == MessageStatus.READ) XArtColors.Accent else bubbleText.copy(alpha = 0.6f),
+                                tint = when (message.status) {
+                                    MessageStatus.READ -> XArtColors.Accent
+                                    MessageStatus.SENDING -> bubbleText.copy(alpha = 0.35f)
+                                    else -> bubbleText.copy(alpha = 0.6f)
+                                },
                                 modifier = Modifier.size(13.dp)
                             )
                         }
