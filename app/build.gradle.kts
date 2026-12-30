@@ -622,8 +622,9 @@ dependencies {
     libs.androidx.tracing.latest
   )
   legacyImplementation(libs.androidx.multidex)
-  // xArt Sh (1.11): no Huawei/Firebase extension module is used; the extension
-  // directories (extension/none, extension/hms) are kept as source reference only.
+  // Extension: local untouched TGX push/extension bridge (:extension:none by default,
+  // Huawei/HMS only when tgx.extension=hms is configured).
+  implementation(project(":extension:${config.extension}"))
   // TDLib: local compile-only stand-in (tdlib/), NO native library, NO Telegram network.
   implementation(project(":tdlib"))
   // :tgcalls removed (VoIP has no Shad API, see docs/TGX_NATIVE_MIGRATION_PLAN.md).
