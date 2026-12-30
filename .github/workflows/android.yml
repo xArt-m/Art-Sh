@@ -96,15 +96,6 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           tail -120 /tmp/build.log >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          # Public gist with the full log (no repo write access needed).
-          gh gist create --public -d "xArt Sh G1 build log" /tmp/build.log > /tmp/gist_url.txt || true
-          if [ -s /tmp/gist_url.txt ]; then
-            echo "FULL BUILD LOG: $(cat /tmp/gist_url.txt)" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::FULL LOG $(cat /tmp/gist_url.txt)"
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Upload build log artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -113,3 +104,78 @@ jobs:
           path: /tmp/build.log
           if-no-files-found: ignore
           retention-days: 3
+
+      - name: Errors chunk 1 (lines 1-10)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '1,10p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 2 (lines 11-20)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '11,20p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 3 (lines 21-30)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '21,30p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 4 (lines 31-40)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '31,40p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 5 (lines 41-50)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '41,50p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 6 (lines 51-60)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '51,60p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 7 (lines 61-70)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '61,70p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 8 (lines 71-80)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '71,80p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 9 (lines 81-90)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '81,90p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 10 (lines 91-100)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '91,100p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 11 (lines 101-110)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '101,110p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 12 (lines 111-120)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '111,120p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 13 (lines 121-130)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '121,130p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 14 (lines 131-140)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '131,140p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Errors chunk 15 (lines 141-150)
+        if: failure()
+        run: |
+          grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '141,150p' | while IFS= read -r l; do echo "::error::$l"; done || true
