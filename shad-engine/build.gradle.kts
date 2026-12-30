@@ -8,9 +8,9 @@ plugins {
   id("java-toolchain-convention")
   // v1.10's engine is Kotlin 2.x; this module uses the Kotlin Android plugin
   // without the SDK flavor dimension (it is a plain JVM/Android library).
-  id("org.jetbrains.kotlin.android")
-  id("org.jetbrains.kotlin.plugin.serialization")
-  id("com.google.devtools.ksp")
+  alias(libs.plugins.kotlin.android)
+  alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.kotlin.ksp)
 }
 
 android {
