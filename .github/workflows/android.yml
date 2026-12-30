@@ -25,21 +25,20 @@ jobs:
       - name: Prepare local.properties for the TGX build graph
         run: |
           set -e
-          cat > local.properties <<EOF
-          sdk.dir=${ANDROID_HOME}
-          rust.dir=${HOME}/.cargo
-          msys2.dir=
-          keystore.file=
-          google_services.file=
-          app.id=com.xart.sh.manager
-          app.name=xArt Sh
-          app.download_url=https://github.com/xArt-m/Art-Sh/releases
-          app.sources_url=https://github.com/xArt-m/Art-Sh
-          telegram.api_id=94575
-          telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
-          tgx.extension=none
-          app.experimental=true
-          EOF
+          printf '%s\n' \
+            "sdk.dir=${ANDROID_HOME}" \
+            "rust.dir=${HOME}/.cargo" \
+            "msys2.dir=" \
+            "keystore.file=" \
+            "google_services.file=" \
+            "app.id=com.xart.sh.manager" \
+            "app.name=xArt Sh" \
+            "app.download_url=https://github.com/xArt-m/Art-Sh/releases" \
+            "app.sources_url=https://github.com/xArt-m/Art-Sh" \
+            "telegram.api_id=94575" \
+            "telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2" \
+            "tgx.extension=none" \
+            "app.experimental=true" > local.properties
           cat local.properties
 
       - name: Set up JDK 25
