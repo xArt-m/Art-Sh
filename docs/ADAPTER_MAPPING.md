@@ -1,4 +1,4 @@
-# جدول تطبیق نهایی: رابط Telegram X ← Adapter ← موتور واقعی شاد (xArt Sh 1.09)
+# جدول تطبیق نهایی: رابط Telegram X ← Adapter ← موتور واقعی شاد (xArt Sh 1.10)
 
 نتیجه تست، صادقانه تفکیک شده است:
 - **Compile/CI**: اثبات‌شده توسط Gradle در GitHub Actions (تست واحد + ساخت APK، run `52716782441`, Release `v1.09`).
