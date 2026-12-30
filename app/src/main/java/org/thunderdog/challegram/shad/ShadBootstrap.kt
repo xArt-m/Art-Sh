@@ -35,8 +35,19 @@ object ShadBootstrap {
         synchronized(this) {
             if (initialized) return
             val app = context.applicationContext
-            val container = ShadEngineContainer.init(app, NotificationHelper(app))
-            ShadAdapter.install(container, app)
+            // The engine build (Room + Keystore-backed SecureStore) must never be
+            // able to prevent the app from starting: a failure is logged and the
+            // app keeps running (every Shad RPC then answers 501/503 — honest,
+            // no crash, no fake data).
+            val container = try {
+                ShadEngineContainer.init(app, NotificationHelper(app))
+            } catch (e: Throwable) {
+                Log.e(TAG, "ShadEngineContainer.init failed; Shad engine unavailable", e)
+                null
+            }
+            if (container != null) {
+                ShadAdapter.install(container, app)
+            }
             // Periodic background sync for all connected Shad accounts
             // (WorkManager). Best-effort: a missing WorkManager runtime must
             // never crash start-up, and no sync happens without it.
