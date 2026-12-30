@@ -77,6 +77,8 @@ jobs:
           ./gradlew :tdlib:compileDebugJavaWithJavac --stacktrace --no-daemon 2>&1 | tee /tmp/build.log || true
           grep -E "^e: |error:|FAILURE|What went wrong" /tmp/build.log | head -40 || true
           ./gradlew :app:compileLatestDebugJavaWithJavac --stacktrace --no-daemon 2>&1 | tee /tmp/build.log
+          ./gradlew :app:processLatestDebugResources --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
+          ./gradlew :app:processLatestDebugMainManifest --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
 
       - name: Surface build errors as annotations
         if: failure()
