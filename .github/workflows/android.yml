@@ -96,6 +96,14 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           tail -120 /tmp/build.log >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # Public gist with the full log (no repo write access needed).
+          gh gist create --public -d "xArt Sh G1 build log" /tmp/build.log > /tmp/gist_url.txt || true
+          if [ -s /tmp/gist_url.txt ]; then
+            echo "FULL BUILD LOG: $(cat /tmp/gist_url.txt)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::FULL LOG $(cat /tmp/gist_url.txt)"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Upload build log artifact
         if: always()
