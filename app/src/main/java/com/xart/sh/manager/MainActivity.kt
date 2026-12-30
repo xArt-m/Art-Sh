@@ -9,8 +9,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
@@ -78,6 +75,7 @@ import com.xart.sh.manager.ui.theme.XArtTheme
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
 
 /**
  * Single-activity app. Bottom navigation has exactly three destinations:
@@ -226,6 +224,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .navigationBarsPadding()
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -299,8 +298,18 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(padding)) {
-            GlassBackdrop()
+        // Uniform full-screen base: ONE solid app background from edge
+        // to edge, including behind the transparent system bars. No
+        // gradient/glow filler anywhere. statusBarsPadding only places
+        // content below the status bar; the background itself always
+        // extends behind both bars.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(XArtColors.Bg.copy(alpha = 1f))
+                .statusBarsPadding()
+                .padding(padding)
+        ) {
             NavHost(
                 navController = nav,
                 startDestination = start,
@@ -375,27 +384,3 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
     }
 }
 
-/** Liquid-glass ambience: deep gradient plus soft colored glows. */
-@Composable
-private fun GlassBackdrop() {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width; val h = size.height
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF17141F), Color(0xFF121116), Color(0xFF0B0A0F))
-            )
-        )
-        fun glow(color: Color, alpha: Float, cx: Float, cy: Float, r: Float) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-                    center = Offset(w * cx, h * cy), radius = w * r
-                ),
-                radius = w * r, center = Offset(w * cx, h * cy)
-            )
-        }
-        glow(Color(0xFF5625BA), 0.45f, 0.10f, 0.00f, 0.80f)
-        glow(Color(0xFFAD98FF), 0.20f, 0.98f, 0.32f, 0.72f)
-        glow(Color(0xFF03A9F4), 0.12f, 0.20f, 1.02f, 0.78f)
-    }
-}

@@ -13,6 +13,9 @@ import com.xart.sh.manager.R
 import com.xart.sh.manager.core.TelegramThemeFile
 import com.xart.sh.manager.core.TelegramThemeParser
 import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * xArt Sh themes.
@@ -227,6 +230,17 @@ object XArtColors {
 fun XArtTheme(theme: AppTheme, custom: Palette? = null, content: @Composable () -> Unit) {
     XArtColors.apply(theme, custom)
     val dark = XArtColors.isDark(theme, custom)
+    // System bars are transparent and edge-to-edge: keep clock/icons and
+    // the gesture bar readable by matching their appearance to the
+    // active palette's lightness (dark icons on light themes and back).
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
     val scheme = if (dark) {
         darkColorScheme(
             primary = XArtColors.Accent,
