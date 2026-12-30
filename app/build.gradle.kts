@@ -14,8 +14,8 @@ android {
         applicationId = "com.xart.sh.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 109
-        versionName = "1.09"
+        versionCode = 110
+        versionName = "1.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

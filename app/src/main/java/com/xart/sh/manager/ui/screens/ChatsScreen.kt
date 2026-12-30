@@ -92,6 +92,7 @@ private enum class ChatFilter { ALL, UNREAD }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Deprecated("Legacy v1.09 UI; runtime uses com.xart.sh.manager.tgx.TgxChatsScreen")
 fun ChatsScreen(
     onOpenChat: (String) -> Unit,
     onOpenArchive: (Int) -> Unit,

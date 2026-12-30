@@ -114,7 +114,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: xArt-Sh-1.09-debug
+          name: xArt-Sh-1.10-debug
           path: apk-out/app-debug.apk
           if-no-files-found: warn
 
@@ -124,14 +124,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          TAG="v1.09"
+          TAG="v1.10"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            TAG="v1.09-${GITHUB_RUN_ID}"
+            TAG="v1.10-${GITHUB_RUN_ID}"
           fi
           gh release create "$TAG" apk-out/app-debug.apk \
             --target "$GITHUB_SHA" \
-            --title "xArt Sh 1.09 — build ${GITHUB_RUN_NUMBER}" \
-            --notes "xArt Sh 1.09 (109): Telegram X-inspired UI on the real Shad engine. Unified multi-account inbox, top-corner account switcher, Quick Messages replacing Emoji, smart variables, real phone numbers, honest delivery/read states, notifications, Dark/Light/System themes, edge-to-edge. Built by GitHub Actions after unit tests."
+            --title "xArt Sh 1.10 — build ${GITHUB_RUN_NUMBER}" \
+            --notes "xArt Sh 1.10 (110): Telegram X rebuilt as the actual primary UI over the unchanged real Shad engine. TGX main screen (menu, folder tabs, search, dense chat list, FAB, no bottom navigation), TGX side drawer with active account header and expandable unlimited Shad accounts, TGX chat screen (real contact header, bubbles, honest ticks, progressive history, message actions), independent Saved Messages via real Shad own-guid history, Quick Messages replacing Emoji, 8 variables from real Shad data, real phone numbers, real multi-account notifications, Dark/Light edge-to-edge. Built by GitHub Actions after unit tests."
           echo "Release published: $TAG"
 
       - name: Build release APK (signed, when secrets exist)
@@ -160,6 +160,6 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: xArt-Sh-1.09-release
+          name: xArt-Sh-1.10-release
           path: apk-out/app-release.apk
           if-no-files-found: warn

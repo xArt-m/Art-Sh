@@ -52,6 +52,8 @@ class MessagingRepository(
 
     suspend fun chatById(id: String): Chat? = db.chatDao().byId(id)
 
+    fun observeChat(id: String): Flow<Chat?> = db.chatDao().observeById(id)
+
     suspend fun accountById(id: String): ShadAccount? = db.accountDao().byId(id)
 
     // ---------- archive ----------
@@ -408,6 +410,41 @@ class MessagingRepository(
             vibration = vibration,
             sound = sound
         )
+    }
+
+    // ---------- Saved Messages (independent real Shad implementation) ----------
+
+    /**
+     * Shad treats messages sent to the account's own `user_guid` as
+     * Saved Messages. This creates/returns a real conversation row owned by
+     * [account] so it appears in the unified inbox with correct ownership,
+     * and loads real history from Shad (never local-only fake messages).
+     */
+    suspend fun savedMessagesChat(account: ShadAccount): AppResult<Chat> {
+        val guid = account.userGuid
+        if (guid.isBlank()) {
+            return AppResult.Err("شناسه شاد حساب در دسترس نیست؛ ابتدا حساب را مجدداً متصل کنید.")
+        }
+        val id = "${account.id}:$guid"
+        val existing = db.chatDao().byId(id)
+        if (existing != null) return AppResult.Ok(existing)
+        val chat = Chat(
+            id = id,
+            accountId = account.id,
+            shadGuid = guid,
+            title = "پیام‌های ذخیره‌شده",
+            lastMessageAt = account.lastSyncAt,
+            contactPhone = account.phone
+        )
+        db.chatDao().upsert(chat)
+        syncSavedMessages(account)
+        return AppResult.Ok(db.chatDao().byId(id) ?: chat)
+    }
+
+    /** Fetches genuine Saved Messages history from Shad for [account]. */
+    suspend fun syncSavedMessages(account: ShadAccount, limit: Int = 50) {
+        if (account.userGuid.isBlank()) return
+        syncHistory(account, account.userGuid, limit)
     }
 
     // ---------- operations (always via the owning account) ----------

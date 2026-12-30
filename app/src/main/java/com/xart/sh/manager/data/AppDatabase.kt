@@ -115,6 +115,9 @@ interface ChatDao {
     @Query("SELECT * FROM chats WHERE id = :id")
     suspend fun byId(id: String): Chat?
 
+    @Query("SELECT * FROM chats WHERE id = :id")
+    fun observeById(id: String): Flow<Chat?>
+
     @Query("SELECT * FROM chats WHERE accountId = :accountId")
     suspend fun byAccount(accountId: String): List<Chat>
 

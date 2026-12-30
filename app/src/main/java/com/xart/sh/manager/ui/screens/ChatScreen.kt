@@ -116,6 +116,7 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Deprecated("Legacy v1.09 UI; runtime uses com.xart.sh.manager.tgx.TgxChatScreen")
 fun ChatScreen(
     chatId: String,
     onBack: () -> Unit,
