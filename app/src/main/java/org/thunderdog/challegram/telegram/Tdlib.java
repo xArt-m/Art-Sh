@@ -360,7 +360,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           client.send(new TdApi.GetAuthorizationState(), answer -> {
             if (answer instanceof TdApi.AuthorizationState) {
               TdApi.AuthorizationState state = (TdApi.AuthorizationState) answer;
-              Tdlib.this.processUpdate(ClientHolder.this, new TdApi.UpdateAuthorizationState(state));
+              tdlib.processUpdate(ClientHolder.this, new TdApi.UpdateAuthorizationState(state));
             }
           });
         }
