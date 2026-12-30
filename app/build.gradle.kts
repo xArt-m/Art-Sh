@@ -622,12 +622,13 @@ dependencies {
     libs.androidx.tracing.latest
   )
   legacyImplementation(libs.androidx.multidex)
-  implementation(project(":extension:${config.extension}"))
-  // TDLib: https://github.com/tdlib/td/blob/master/CHANGELOG.md
+  // xArt Sh (1.11): no Huawei/Firebase extension module is used; the extension
+  // directories (extension/none, extension/hms) are kept as source reference only.
+  // TDLib: local compile-only stand-in (tdlib/), NO native library, NO Telegram network.
   implementation(project(":tdlib"))
-  sinceLollipopImplementation(project(":tgcalls"))
+  // :tgcalls removed (VoIP has no Shad API, see docs/TGX_NATIVE_MIGRATION_PLAN.md).
   implementation(project(":vkryl:core"))
-  implementation(project(":vkryl:leveldb"))
+  // :vkryl:leveldb removed (would require the android-ndk/leveldb submodule + JNI).
   implementation(project(":vkryl:android"))
   implementation(project(":vkryl:td"))
   // AndroidX: https://developer.android.com/jetpack/androidx/versions
