@@ -57,7 +57,7 @@ class AccountManager(
             val priv = secureStore.get(account.privateKeyRef).orEmpty()
             IranLmsShadClient(auth = auth, privateKeyB64 = priv)
         }
-        if (account.userGuid.isNotBlank()) client.setMeGuid(account.userGuid)
+        if (account.userGuid.isNotBlank()) (client as? IranLmsShadClient)?.setMeGuid(account.userGuid)
         return client
     }
 
