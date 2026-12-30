@@ -266,8 +266,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
           script: |
             set +e
-            APK="${{ steps.pick.outputs.apk }}"
             mkdir -p /tmp/evidence
+            { echo "--- /tmp/apk ---"; ls -la /tmp/apk 2>&1 | head -40;
+              echo "--- find apk ---"; find /tmp/apk -name '*.apk' -printf '%p %s\n' 2>&1 | head -20;
+              echo "--- pick output ---"; echo "${{ steps.pick.outputs.apk }}";
+            } > /tmp/evidence/00-apk-tree.txt
+            APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | grep -iE 'x64|x86_64|x86' | head -1)"
+            if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | head -1)"; fi
+            if [ -z "$APK" ]; then APK="${{ steps.pick.outputs.apk }}"; fi
+            echo "CHOSEN_APK=[$APK]" >> /tmp/evidence/00-apk-tree.txt
             echo "apk=$APK" > /tmp/evidence/00-meta.txt
             echo "commit=$GITHUB_SHA run=$GITHUB_RUN_NUMBER" >> /tmp/evidence/00-meta.txt
             adb shell getprop ro.build.version.sdk >> /tmp/evidence/00-meta.txt
