@@ -67,7 +67,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import androidx.compose.material3.AssistChip
-import androidx.material.icons.filled.Edit
 
 /**
  * Application Settings: separate from My Profile and Account Management.
