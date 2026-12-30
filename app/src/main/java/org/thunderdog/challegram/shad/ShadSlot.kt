@@ -166,6 +166,12 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             is TdApi.GetFile -> onGetFile(query)
             is TdApi.CancelDownloadFile -> TdApi.Error(501, "Download cancellation is not supported by Shad")
 
+            // ---------------- local language data ----------------
+            // Telegram X's UI strings come from the app's own resources; Shad
+            // has no language-pack store, so these are honest local answers.
+            is TdApi.SynchronizeLanguagePack -> TdApi.Ok()
+            is TdApi.GetLanguagePackStrings -> TdApi.LanguagePackStrings(emptyArray())
+
             // ---------------- data that lives locally in the engine ----------------
             is TdApi.GetChatFolder -> TdApi.Error(404, "Chat folders are not supported by Shad")
             is TdApi.GetContacts, is TdApi.SearchContacts -> TdApi.Users(0, LongArray(0))
@@ -401,7 +407,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         emit(TdApi.UpdateOption("my_id", TdApi.OptionValueInteger(user.id)))
         emit(TdApi.UpdateOption("version", TdApi.OptionValueString("xart-shad-1.11")))
         emit(TdApi.UpdateOption("commit_hash", TdApi.OptionValueString("shad-adapter")))
-        emit(TdApi.UpdateOption("language_pack_id", TdApi.OptionValueString("fa")))
+        emit(TdApi.UpdateOption("language_pack_id", TdApi.OptionValueString(BUILTIN_LANG_PACK)))
     }
 
     private fun onGetMe(c: ShadEngineContainer, completion: Client.Completion): TdApi.Object? {
@@ -448,7 +454,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         return when (q.name) {
             "my_id" -> if (meUserId != 0L) TdApi.OptionValueInteger(meUserId) else TdApi.OptionValueEmpty()
             "version" -> TdApi.OptionValueString("xart-shad-1.11")
-            "language_pack_id" -> TdApi.OptionValueString("fa")
+            "language_pack_id" -> TdApi.OptionValueString(BUILTIN_LANG_PACK)
             else -> TdApi.OptionValueEmpty()
         }
     }
@@ -1282,6 +1288,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     )
 
     private companion object {
+        /** The app's builtin UI language (R.string.language_code). */
+        const val BUILTIN_LANG_PACK = "en"
         const val MESSAGE_WINDOW = 100
         const val PREVIEW_ID_BASE = 900_000_000L
 
