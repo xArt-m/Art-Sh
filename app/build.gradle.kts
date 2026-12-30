@@ -3,7 +3,6 @@
 import androidx.baselineprofile.gradle.consumer.BaselineProfileConsumerExtension
 import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.impl.VariantOutputImpl
-import com.android.build.gradle.tasks.ExternalNativeBuildTask
 import org.gradle.kotlin.dsl.support.uppercaseFirstChar
 import tgx.gradle.*
 import tgx.gradle.source.BinarySource
@@ -44,42 +43,10 @@ val appliedNdkVersion = if (useLegacyNdk) {
 }
 // xArt Sh (1.11): no NDK/JNI build is performed, so the NDK version never raises minSdk.
 val ndkMinSdkVersion = 0
-// Taken also when only arm ABIs are built, which don't need it, so that the arguments of CMake,
-// which name the folder of its build, don't depend on -Pabi
-val nasm = providers.of(BinarySource::class) {
-  parameters {
-    name.set("nasm")
-    msys2Dir.set(msys2Directory(config.msys2Dir))
-    required.set(globalAbiFilters.any { it == "x86" || it == "x86_64" })
-  }
-}.orNull
+// xArt Sh (1.11): nasm / msys2 probing removed — no native toolchain is used.
 
-val validateGitSetupTask = tasks.register<ValidateGitSetupTask>("validateGitSetup") {
-  group = "Setup"
-  description = "Ensures git modules and LFS objects are fetched correctly"
-
-  mainDir.set(layout.projectDirectory.dir(".."))
-  gitmodulesFile.set(layout.projectDirectory.file("../.gitmodules"))
-  submoduleMarkers.from(providers.fileContents(
-    layout.projectDirectory.file("../.gitmodules")
-  ).asText.map { gitmodules ->
-    Regex("""^\s*path\s*=\s*(.+)$""", RegexOption.MULTILINE)
-      .findAll(gitmodules).map { it.groupValues[1].trim() }.map { "../$it/.git" }.toList()
-  })
-  lfsFiles.from(
-    layout.projectDirectory.dir(
-      "../tdlib/src/main/libs"
-    ).asFileTree.matching {
-      include("*/*/*/*.so")
-    },
-    layout.projectDirectory.dir(
-      "../tdlib/openssl"
-    ).asFileTree.matching {
-      include("*/*/*/lib/libcryptox.so")
-      include("*/*/*/lib/libsslx.so")
-    }
-  )
-}
+// xArt Sh (1.11): validateGitSetup (TDLib .so LFS + native submodule markers) is not
+// applicable: this build imports no native artifacts.
 
 val generateThemes = tasks.register<GenerateThemesTask>("generateThemes") {
   group = "Setup"
@@ -506,7 +473,6 @@ android {
       // xArt Sh (1.11): TGX native dependency tasks (androidx-media patch,
       // opus DNN weights, prisma grammars, libvpx, ffmpeg, tlottie) are not
       // part of this build; see docs/TGX_NATIVE_AUDIT.md (G2).
-      variant.lifecycleTasks.registerPreBuild(validateGitSetupTask)
 
       variant.sources.res?.apply {
         addGeneratedSourceDirectory(
