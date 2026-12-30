@@ -779,8 +779,14 @@ public class Settings {
       try {
         Client.execute(new TdApi.SetLogStream(stream));
       } catch (Client.ExecutionException error) {
+        // xArt Sh 1.11: choosing where the *TDLib* log stream goes is a
+        // diagnostic nicety, not a reason to kill the process. Previously this
+        // path called `Tracer.onTdlibFatalError(...)` which ends in
+        // `System.exit(1)` — so any inability to configure the log stream
+        // closed the app right after start-up. Log it instead.
         Runnable act = () -> {
-          Tracer.onTdlibFatalError(null, TdApi.SetLogStream.class, error.error, new RuntimeException().getStackTrace());
+          Log.w("Unable to configure TDLib log stream: %s", TD.toErrorString(error.error));
+          org.thunderdog.challegram.unsorted.StartupCrashLogger.record("Settings.applyLogSettings", error);
         };
         if (async) {
           UI.post(act);

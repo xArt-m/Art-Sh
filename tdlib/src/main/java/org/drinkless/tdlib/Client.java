@@ -262,7 +262,17 @@ public final class Client {
         Dispatcher d = dispatcher;
         TdApi.Object object;
         if (d == null) {
-            object = unsupported(query, "Shad engine is not attached");
+            // xArt Sh 1.11: a purely local logging/utility request must never
+            // fail just because the engine dispatcher is not attached yet.
+            // Telegram X's own `Settings` constructor calls these via
+            // `Client.execute` and treats a failure as FATAL
+            // (`Tracer.onTdlibFatalError` -> System.exit(1)), so answering a
+            // local no-op here is what keeps start-up alive. Anything that is
+            // *not* a local utility still gets an honest 501 below.
+            object = localUtilityFallback(query);
+            if (object == null) {
+                object = unsupported(query, "Shad engine is not attached");
+            }
         } else {
             try {
                 object = d.dispatchSync(query);
@@ -277,6 +287,36 @@ public final class Client {
             throw new ExecutionException((TdApi.Error) object);
         }
         return (T) object;
+    }
+
+    /**
+     * Answers the handful of requests that are pure local no-ops (TDLib's own
+     * logger configuration) without a dispatcher. Returns null for everything
+     * else — no Shad capability is ever faked here.
+     */
+    @Nullable
+    private static TdApi.Object localUtilityFallback(TdApi.Function<?> query) {
+        if (query == null) {
+            return null;
+        }
+        if (query instanceof TdApi.SetLogStream
+            || query instanceof TdApi.SetLogVerbosityLevel
+            || query instanceof TdApi.SetLogTagVerbosityLevel
+            || query instanceof TdApi.AddLogMessage) {
+            return new TdApi.Ok();
+        }
+        if (query instanceof TdApi.GetLogTags) {
+            TdApi.LogTags tags = new TdApi.LogTags();
+            tags.tags = new String[0];
+            return tags;
+        }
+        if (query instanceof TdApi.GetLogVerbosityLevel) {
+            return new TdApi.LogVerbosityLevel(0);
+        }
+        if (query instanceof TdApi.GetLogTagVerbosityLevel) {
+            return new TdApi.LogVerbosityLevel(0);
+        }
+        return null;
     }
 
     public static Client create(ResultHandler updateHandler, ExceptionHandler updateExceptionHandler, ExceptionHandler defaultExceptionHandler) {

@@ -49,6 +49,7 @@ import com.google.firebase.FirebaseOptions;
 
 import org.drinkless.tdlib.Client;
 import org.drinkless.tdlib.TdApi;
+import org.drinkmore.TdlibLaunchError;
 import org.drinkmore.Tracer;
 import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
@@ -341,7 +342,27 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         long elapsed = SystemClock.uptimeMillis() - time;
         TDLib.Tag.td_init("SetTdlibParameters response in %dms, accountId:%d, ok:%b", elapsed, tdlib.accountId, result.getConstructor() == TdApi.Ok.CONSTRUCTOR);
         if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) {
-          Tracer.onTdlibFatalError(tdlib, TdApi.SetTdlibParameters.class, (TdApi.Error) result, stackTrace);
+          // xArt Sh 1.11: a failed `SetTdlibParameters` used to be routed to
+          // `Tracer.onTdlibFatalError`, which throws on a second thread and
+          // calls `System.exit(1)` — the process died with no visible reason.
+          // The Shad engine is the request backend here, so a rejected
+          // handshake is recorded (logcat + user-readable file) and the UI
+          // process keeps running. The account simply never becomes READY.
+          Log.e("SetTdlibParameters failed: %s", TD.toErrorString(result));
+          org.thunderdog.challegram.unsorted.StartupCrashLogger.record(
+            "SetTdlibParameters rejected",
+            new TdlibLaunchError(TD.toErrorString(result))
+          );
+          // Never leave the client without an authorization state: if the
+          // handshake was refused, still ask what state we are in and feed it
+          // through the normal UpdateAuthorizationState path, so the UI shows
+          // an honest "not logged in" screen instead of a blank window.
+          client.send(new TdApi.GetAuthorizationState(), answer -> {
+            if (answer instanceof TdApi.AuthorizationState) {
+              TdApi.AuthorizationState state = (TdApi.AuthorizationState) answer;
+              Tdlib.this.processUpdate(ClientHolder.this, new TdApi.UpdateAuthorizationState(state));
+            }
+          });
         }
         openTimeoutSignal.cancel();
         tdlib.setIsOptimizing(false);
@@ -385,7 +406,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
     @Override
     public void onException (Throwable e) {
-      Tracer.onTdlibHandlerError(e);
+      // xArt Sh 1.11: an exception inside a request callback used to be
+      // escalated to `Tracer.onTdlibHandlerError` -> rethrow on another
+      // thread -> `System.exit(1)`. In this build the request backend is the
+      // Shad engine, so such an exception is an ordinary failure of one
+      // answer, not a reason to kill the whole process. Record it and go on.
+      Log.e("Tdlib client handler failed: %s", Log.toString(e));
+      org.thunderdog.challegram.unsorted.StartupCrashLogger.record("Tdlib client handler", e);
     }
 
     public void stop () {

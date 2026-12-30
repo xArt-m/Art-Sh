@@ -43,11 +43,15 @@ object ShadBootstrap {
                 ShadEngineContainer.init(app, NotificationHelper(app))
             } catch (e: Throwable) {
                 Log.e(TAG, "ShadEngineContainer.init failed; Shad engine unavailable", e)
+                org.thunderdog.challegram.unsorted.StartupCrashLogger.record("ShadEngineContainer.init", e)
                 null
             }
-            if (container != null) {
-                ShadAdapter.install(container, app)
-            }
+            // The adapter is installed even when the container failed: with a
+            // null engine it answers every Shad RPC with 503 "Shad engine is
+            // not ready yet", which is honest — and, crucially, Telegram X's
+            // start-up calls then get a real TdApi answer instead of hitting
+            // an unattached Client (which used to end in System.exit(1)).
+            ShadAdapter.install(container, app)
             // Periodic background sync for all connected Shad accounts
             // (WorkManager). Best-effort: a missing WorkManager runtime must
             // never crash start-up, and no sync happens without it.

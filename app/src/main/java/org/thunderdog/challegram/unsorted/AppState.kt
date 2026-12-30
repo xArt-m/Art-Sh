@@ -43,15 +43,19 @@ private fun initApplicationImpl() {
   }
 
   trace("CrashManager") {
+    StartupCrashLogger.stage("initApplicationImpl: CrashManager")
     CrashManager.instance().register()
   }
   trace("native") {
     N.init()
   }
   trace("Settings") {
+    StartupCrashLogger.stage("initApplicationImpl: Settings")
     Settings.instance()
+    StartupCrashLogger.stage("initApplicationImpl: Settings done")
   }
   trace("TdlibNotificationUtils") {
+    StartupCrashLogger.stage("initApplicationImpl: DeviceTokenRetriever")
     DeviceTokenRetrieverInstance.initialize()
   }
 
@@ -86,11 +90,16 @@ private fun initApplicationImpl() {
 
   try {
     trace("TdlibManager") {
+      StartupCrashLogger.stage("initApplicationImpl: TdlibManager")
       TdlibManager.instance()
+      StartupCrashLogger.stage("initApplicationImpl: TdlibManager done")
     }
   } catch (t: Throwable) {
-    Tracer.onLaunchError(t)
+    // xArt Sh 1.11: record the real exception (file + logcat) before doing the
+    // Telegram X crash bookkeeping, so we never lose the stack trace.
+    StartupCrashLogger.record("initApplicationImpl: TdlibManager", t)
     Log.e("App initialization failed", t)
+    Tracer.onLaunchError(t)
     return
   }
 

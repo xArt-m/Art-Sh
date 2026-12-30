@@ -23,6 +23,7 @@ import org.thunderdog.challegram.push.FirebaseDeviceTokenRetriever
 import org.thunderdog.challegram.service.PushHandler
 import org.thunderdog.challegram.telegram.TdlibManager
 import org.thunderdog.challegram.unsorted.AppContext
+import org.thunderdog.challegram.unsorted.StartupCrashLogger
 import org.thunderdog.challegram.unsorted.DeviceTokenRetrieverInstance
 import org.thunderdog.challegram.unsorted.Settings
 import org.thunderdog.challegram.util.text.CodeHighlighter
@@ -37,6 +38,13 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
 
   override fun onCreate() {
     super.onCreate()
+
+    // xArt Sh 1.11 — recorded BEFORE anything else can throw, so a failure in
+    // start-up is always written to a file the user can read (see
+    // StartupCrashLogger). Must never itself throw.
+    StartupCrashLogger.install(applicationContext)
+    StartupCrashLogger.stage("BaseApplication.onCreate start")
+
     scope = MainScope()
 
     PushManagerBridge.initialize(
@@ -60,12 +68,39 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
       }
     )
 
-    AppContext.init(applicationContext)
-
+    // ORDER MATTERS (xArt Sh 1.11 regression fix):
+    //
+    // `AppContext.init()` runs Telegram X's whole `initApplication()`, which
+    // constructs `Settings` and `TdlibManager`. Both of them issue
+    // `Client.execute(...)` / `Client.send(...)` calls immediately:
+    //   * Settings' constructor ends with `applyLogSettings()`, which calls
+    //     `Client.execute(new TdApi.SetLogStream(...))` and, on failure,
+    //     calls `Tracer.onTdlibFatalError(...)` -> `System.exit(1)`;
+    //   * TdlibManager creates the first `Client` and sends `SetTdlibParameters`.
+    //
+    // With a null dispatcher every one of those answers `TdApi.Error(501)`.
+    // The old order installed the Shad dispatcher AFTER `AppContext.init()`,
+    // so the SetLogStream call was guaranteed to fail and the process exited
+    // right after the splash — the "installs but closes immediately" bug.
+    //
+    // The Shad engine only needs the application Context, so the dispatcher is
+    // installed first and every request from that moment on is answered by
+    // the real Shad engine.
+    //
     // Shad engine (org.thunderdog.challegram.shad.ShadAdapter) — no Telegram
     // endpoint is ever contacted; the TDLib-shaped client is answered by the
     // Shad engine from shad-engine/.
     org.thunderdog.challegram.shad.ShadBootstrap.install(applicationContext)
+
+    // Record what happened, then let the exception propagate unchanged — we
+    // add evidence, we never swallow a real failure.
+    try {
+      AppContext.init(applicationContext)
+      StartupCrashLogger.stage("BaseApplication: AppContext.init done")
+    } catch (t: Throwable) {
+      StartupCrashLogger.record("BaseApplication: AppContext.init", t)
+      throw t
+    }
 
     if (!BuildConfig.EXPERIMENTAL) {
       val deviceTokenRetriever = DeviceTokenRetrieverInstance.get()

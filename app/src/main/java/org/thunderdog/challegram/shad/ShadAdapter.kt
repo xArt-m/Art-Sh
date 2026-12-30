@@ -74,7 +74,7 @@ object ShadAdapter : Client.Dispatcher {
 
     /** Called once from BaseApplication.onCreate before TdlibManager starts. */
     @JvmStatic
-    fun install(container: ShadEngineContainer, appContext: android.content.Context? = null) {
+    fun install(container: ShadEngineContainer?, appContext: android.content.Context? = null) {
         engine = container
         if (appContext != null) appContextRef = appContext.applicationContext
         Client.setDispatcher(this)
@@ -167,6 +167,7 @@ object ShadAdapter : Client.Dispatcher {
             is TdApi.GetCountryFlagEmoji -> TdApi.Text(countryFlagEmoji(query.countryCode))
             is TdApi.GetLogTags -> TdApi.LogTags().apply { tags = arrayOf("xart-shad") }
             is TdApi.GetLogVerbosityLevel -> TdApi.LogVerbosityLevel(0)
+            is TdApi.GetLogTagVerbosityLevel -> TdApi.LogVerbosityLevel(0)
             is TdApi.SetLogVerbosityLevel, is TdApi.SetLogStream, is TdApi.SetLogTagVerbosityLevel,
             is TdApi.AddLogMessage -> TdApi.Ok()
             is TdApi.GetLanguagePackString -> TdApi.Error(404, "Language pack is local only")
