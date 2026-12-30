@@ -13,18 +13,10 @@ android {
 
   defaultConfig {
     consumerProguardFiles("consumer-rules.pro")
-    externalNativeBuild {
-      cmake {
-        targets += "leveldbjni"
-      }
-    }
   }
 
-  externalNativeBuild {
-    cmake {
-      path("jni/CMakeLists.txt")
-    }
-  }
+  // xArt Sh 1.11: leveldbjni (CMake + android-ndk/leveldb submodule) is NOT built.
+  // NativeBridge.java is a pure-Java, same-encoding replacement (see TGX_NATIVE_AUDIT.md).
 
   buildFeatures {
     buildConfig = true

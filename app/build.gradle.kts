@@ -629,7 +629,8 @@ dependencies {
   implementation(project(":tdlib"))
   // :tgcalls removed (VoIP has no Shad API, see docs/TGX_NATIVE_MIGRATION_PLAN.md).
   implementation(project(":vkryl:core"))
-  // :vkryl:leveldb removed (would require the android-ndk/leveldb submodule + JNI).
+  // preferences cache: kept, pure-Java NativeBridge (no leveldbjni native library).
+  implementation(project(":vkryl:leveldb"))
   implementation(project(":vkryl:android"))
   implementation(project(":vkryl:td"))
   // xArt Sh 1.11: the real Shad engine (login/session/accounts/chats/messages/sync).
