@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.xart.sh.manager.R
 import com.xart.sh.manager.core.TelegramThemeFile
 import com.xart.sh.manager.core.TelegramThemeParser
+import androidx.compose.runtime.key
 
 /**
  * xArt Sh themes.
@@ -284,6 +285,6 @@ fun XArtTheme(theme: AppTheme, custom: Palette? = null, content: @Composable () 
             medium = RoundedCornerShape(20.dp),
             large = RoundedCornerShape(26.dp)
         ),
-        content = content
+        content = { key(theme, custom, dark) { content() } }
     )
 }

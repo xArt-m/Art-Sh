@@ -12,6 +12,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import kotlinx.coroutines.flow.Flow
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class Converters {
     @TypeConverter fun fromStatus(s: MessageStatus): String = s.name
@@ -27,9 +29,15 @@ class Converters {
         runCatching { MessageType.valueOf(s) }.getOrDefault(MessageType.UNKNOWN)
 }
 
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE quick_messages ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [ShadAccount::class, Chat::class, Message::class, QuickMessage::class, PhoneReply::class, TwoStepCredential::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -48,7 +56,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "xart-sh.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
@@ -155,6 +163,9 @@ interface MessageDao {
 
     @Query("UPDATE messages SET isDeleted = 1, text = '' WHERE id = :id")
     suspend fun markDeleted(id: String)
+
+    @Query("UPDATE messages SET status = 'READ' WHERE chatId = :chatId AND isMine = 0")
+    suspend fun markChatIncomingRead(chatId: String)
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteById(id: String)

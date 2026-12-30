@@ -106,7 +106,8 @@ data class QuickMessage(
     val title: String,
     val body: String,
     val enabled: Boolean = true,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val category: String = ""
 )
 
 /** Phone-based quick reply template. Unlimited count. */

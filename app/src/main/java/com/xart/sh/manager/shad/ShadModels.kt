@@ -84,7 +84,9 @@ data class ShadMessageInfo(
     val mimeType: String = "",
     val fileSize: Long = 0L,
     val dcId: Int = 0,
-    val accessHash: String = ""
+    val accessHash: String = "",
+    /** Server seen marker for own messages; 0 = not seen / unknown. */
+    val seenCount: Int = 0
 )
 
 data class ShadFileMeta(

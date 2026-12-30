@@ -65,6 +65,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import androidx.compose.material3.AssistChip
+import androidx.material.icons.filled.Edit
 
 /**
  * Application Settings: separate from My Profile and Account Management.
@@ -273,12 +275,37 @@ fun SettingsScreen(
                 }
                 "theme" -> {
                     BackRow("پوسته و تم") { page = "main" }
+                    val themeMode by app.container.prefs.themeMode.collectAsState(initial = "SYSTEM")
+                    SettingsHeader("حالت نمایش")
+                    listOf("SYSTEM" to "سیستم", "LIGHT" to "روشن", "DARK" to "تیره").forEach { (mode, label) ->
+                        ThemePresetRow(
+                            label = label,
+                            selected = themeMode == mode,
+                            onClick = {
+                                scope.launch {
+                                    app.container.prefs.setThemeMode(mode)
+                                    if (theme != AppTheme.CUSTOM) {
+                                        when (mode) {
+                                            "LIGHT" -> app.container.prefs.setTheme(AppTheme.DAY)
+                                            "DARK" -> app.container.prefs.setTheme(AppTheme.GLASS)
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     SettingsHeader("تم‌های رسمی تلگرام (داخل برنامه)")
                     AppTheme.entries.filter { it != AppTheme.CUSTOM }.forEach { preset ->
                         ThemePresetRow(
                             label = preset.labelFa,
                             selected = theme == preset,
-                            onClick = { onThemeChange(preset) }
+                            onClick = {
+                                onThemeChange(preset)
+                                scope.launch {
+                                    app.container.prefs.setThemeMode(if (preset.dark) "DARK" else "LIGHT")
+                                }
+                            }
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -429,22 +456,58 @@ private fun QuickMessagesEditor() {
     val items by app.container.db.templateDao().observeQuickMessages().collectAsState(initial = emptyList())
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<String?>(null) }
 
-    items.forEach { qm ->
-        TemplateRow(
-            title = qm.title,
-            body = qm.body,
-            enabled = qm.enabled,
-            onToggle = {
-                scope.launch {
-                    app.container.db.templateDao().upsertQuick(qm.copy(enabled = !qm.enabled))
+    // Grouped by category; uncategorised templates stay at the bottom.
+    val grouped = items.groupBy { it.category }
+    grouped.keys.sortedWith(compareBy({ it.isBlank() }, { it })).forEach { cat ->
+        if (cat.isNotBlank()) {
+            Text(
+                cat, color = XArtColors.Accent, fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+            )
+        }
+        grouped[cat].orEmpty().forEach { qm ->
+            TemplateRow(
+                title = qm.title,
+                body = qm.body,
+                enabled = qm.enabled,
+                onToggle = {
+                    scope.launch {
+                        app.container.db.templateDao().upsertQuick(qm.copy(enabled = !qm.enabled))
+                    }
+                },
+                onDelete = { scope.launch { app.container.db.templateDao().deleteQuick(qm) } },
+                onEdit = {
+                    editingId = qm.id
+                    title = qm.title
+                    body = qm.body
+                    category = qm.category
                 }
-            },
-            onDelete = { scope.launch { app.container.db.templateDao().deleteQuick(qm) } }
-        )
+            )
+        }
     }
     Spacer(Modifier.height(10.dp))
+    Text(
+        "متغیرهای متن: با لمس هر متغیر به متن اضافه می‌شود و هنگام استفاده در گفتگو با مقدار واقعی جایگزین می‌شود (شماره مخاطب، شماره حساب مبدأ، نام، نام‌کاربری، تاریخ و ساعت). اگر مقداری در دسترس نباشد، متن متغیر همان‌طور در کادر پیام می‌ماند تا خودتان کاملش کنید.",
+        color = XArtColors.Text2, fontSize = 12.sp
+    )
+    Spacer(Modifier.height(6.dp))
+    listOf("{phone}", "{account_phone}", "{contact_phone}", "{name}", "{username}", "{date}", "{time}")
+        .chunked(4).forEach { rowVars ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
+                rowVars.forEach { v ->
+                    AssistChip(onClick = { body += v }, label = { Text(v, fontSize = 12.sp) })
+                }
+            }
+        }
     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته (اختیاری)") }, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن پیام") }, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(8.dp))
@@ -452,14 +515,28 @@ private fun QuickMessagesEditor() {
         onClick = {
             if (title.isBlank() || body.isBlank()) return@Button
             scope.launch {
+                val existing = items.firstOrNull { it.id == editingId }
                 app.container.db.templateDao().upsertQuick(
-                    QuickMessage(id = UUID.randomUUID().toString(), title = title, body = body)
+                    QuickMessage(
+                        id = editingId ?: UUID.randomUUID().toString(),
+                        title = title,
+                        body = body,
+                        enabled = existing?.enabled ?: true,
+                        sortOrder = existing?.sortOrder ?: 0,
+                        category = category.trim()
+                    )
                 )
             }
-            title = ""; body = ""
+            title = ""; body = ""; category = ""; editingId = null
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("افزودن پیام آماده") }
+    ) { Text(if (editingId != null) "ذخیره تغییرات" else "افزودن پیام آماده") }
+    if (editingId != null) {
+        TextButton(
+            onClick = { editingId = null; title = ""; body = ""; category = "" },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("لغو ویرایش") }
+    }
 }
 
 @Composable
@@ -508,7 +585,8 @@ private fun TemplateRow(
     body: String,
     enabled: Boolean,
     onToggle: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onEdit: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -524,6 +602,11 @@ private fun TemplateRow(
             Text(body, color = XArtColors.Text2, fontSize = 13.sp)
         }
         Switch(checked = enabled, onCheckedChange = { onToggle() })
+        if (onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = "ویرایش", tint = XArtColors.Accent)
+            }
+        }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = XArtColors.Danger)
         }

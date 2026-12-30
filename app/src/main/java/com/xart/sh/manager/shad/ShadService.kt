@@ -66,7 +66,11 @@ interface ShadService {
 
     suspend fun downloadFile(file: ShadFileMeta): ByteArray
 
-    suspend fun markRead(chatGuid: String)
+    /** Mark chat seen on the server up to [lastMessageId] (RPC seenChats, darkob parity). */
+    suspend fun seenChats(chatGuid: String, lastMessageId: String)
+
+    /** Delete chat history up to [lastMessageId] (RPC deleteChatHistory, darkob parity). */
+    suspend fun deleteChatHistory(chatGuid: String, lastMessageId: String)
 
     suspend fun logout()
 }

@@ -20,9 +20,9 @@ class AppContainer(context: Application) {
     val secureStore: SecureStore = SecureStore(context)
     val vault: TwoStepVault = TwoStepVault(db, secureStore)
     val accountManager: AccountManager = AccountManager(db, secureStore, vault)
-    val messaging: MessagingRepository = MessagingRepository(db, accountManager)
     val notifications: NotificationHelper = NotificationHelper(context)
     val prefs: PreferencesStore = PreferencesStore(context)
+    val messaging: MessagingRepository = MessagingRepository(db, accountManager, notifications, prefs)
 }
 
 class XArtApp : Application() {

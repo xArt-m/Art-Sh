@@ -444,7 +444,8 @@ class IranLmsShadClient(
             fileSize = (fileObj?.longOrNull("size", "file_size") ?: 0L)
                 .let { if (it == 0L) longIn(srcs, "file_size", "size") else it },
             dcId = fileObj?.intOrNull("dc_id") ?: 0,
-            accessHash = fileObj?.str("access_hash_rec", "access_hash") ?: ""
+            accessHash = fileObj?.str("access_hash_rec", "access_hash") ?: "",
+            seenCount = longIn(srcs, "seen_count", "seen", "is_seen", "seenCount").toInt()
         )
     }
 
@@ -479,12 +480,16 @@ class IranLmsShadClient(
     }
 
     override suspend fun deleteMessages(chatGuid: String, messageIds: List<String>, deleteForAll: Boolean) {
-        val input = buildJsonObject {
-            put("object_guid", JsonPrimitive(chatGuid))
-            put("message_ids", JsonArray(messageIds.map { JsonPrimitive(it) }))
-            put("type", JsonPrimitive(if (deleteForAll) "Global" else "Local"))
+        // Shad accepts at most 50 ids per call (darkob chunks the same way);
+        // each chunk is confirmed by the server before we move on.
+        for (chunk in messageIds.chunked(50)) {
+            val input = buildJsonObject {
+                put("object_guid", JsonPrimitive(chatGuid))
+                put("message_ids", JsonArray(chunk.map { JsonPrimitive(it) }))
+                put("type", JsonPrimitive(if (deleteForAll) "Global" else "Local"))
+            }
+            call("deleteMessages", input, auth, notAuthorized = false)
         }
-        call("deleteMessages", input, auth, notAuthorized = false)
     }
 
     override suspend fun editMessage(chatGuid: String, messageId: String, newText: String) {
@@ -633,9 +638,21 @@ class IranLmsShadClient(
         return out.toByteArray()
     }
 
-    override suspend fun markRead(chatGuid: String) {
-        val input = buildJsonObject { put("object_guid", JsonPrimitive(chatGuid)) }
-        call("markRead", input, auth, notAuthorized = false)
+    override suspend fun seenChats(chatGuid: String, lastMessageId: String) {
+        // Real Shad read receipt (darkob seen_chats.py): the server marks
+        // everything up to lastMessageId as read for this account.
+        val seenList = buildJsonObject { put(chatGuid, JsonPrimitive(lastMessageId)) }
+        val input = buildJsonObject { put("seen_list", seenList) }
+        call("seenChats", input, auth, notAuthorized = false)
+    }
+
+    override suspend fun deleteChatHistory(chatGuid: String, lastMessageId: String) {
+        // Real server-side history deletion (darkob delete_chat_history.py).
+        val input = buildJsonObject {
+            put("object_guid", JsonPrimitive(chatGuid))
+            put("last_message_id", JsonPrimitive(lastMessageId))
+        }
+        call("deleteChatHistory", input, auth, notAuthorized = false)
     }
 
     override suspend fun logout() {

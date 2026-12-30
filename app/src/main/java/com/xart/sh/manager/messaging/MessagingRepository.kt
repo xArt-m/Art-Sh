@@ -20,6 +20,11 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
+import com.xart.sh.manager.core.PreferencesStore
+import com.xart.sh.manager.notifications.NotificationHelper
+import com.xart.sh.manager.notifications.OpenChatTracker
+import com.xart.sh.manager.shad.ShadMessageInfo
+import kotlinx.coroutines.flow.first
 
 /**
  * Account-aware messaging layer.
@@ -30,7 +35,9 @@ import java.util.UUID
  */
 class MessagingRepository(
     private val db: AppDatabase,
-    private val accounts: AccountManager
+    private val accounts: AccountManager,
+    private val notifier: NotificationHelper? = null,
+    private val prefs: PreferencesStore? = null
 ) {
     // ---------- unified inbox ----------
 
@@ -66,11 +73,16 @@ class MessagingRepository(
         }
     }
 
-    suspend fun deleteConversations(chatIds: List<String>) {
-        for (id in chatIds) deleteConversation(id)
+    /** Returns how many deletions the SERVER rejected (honest failures). */
+    suspend fun deleteConversations(chatIds: List<String>): Int {
+        var failures = 0
+        for (id in chatIds) {
+            if (deleteConversation(id) is AppResult.Err) failures++
+        }
+        return failures
     }
 
-    /** Batch mark-read: local instantly, server updates in parallel. */
+    /** Batch mark-read: each chat is seen-marked on the server (parallel, bounded); local state changes only after server confirmation. */
     suspend fun markReadBatch(chatIds: List<String>) {
         coroutineScope {
             val sem = Semaphore(5)
@@ -80,16 +92,81 @@ class MessagingRepository(
         }
     }
 
-    suspend fun deleteConversation(chatId: String) {
-        db.messageDao().deleteByChat(chatId)
-        db.chatDao().deleteById(chatId)
+    /**
+     * Real server-side history deletion via Shad `deleteChatHistory`
+     * (darkob parity), executed with the owning account. Local rows are
+     * removed ONLY after the server confirms — on failure nothing changes
+     * locally and the error is returned. Channels are rejected by the API
+     * itself, so they fail honestly instead of a fake local-only delete.
+     */
+    suspend fun deleteConversation(chatId: String): AppResult<Unit> {
+        val chat = db.chatDao().byId(chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        val acc = db.accountDao().byId(chat.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        if (chat.shadGuid.startsWith("c0")) {
+            return AppResult.Err("حذف تاریخچه در کانال توسط شاد پشتیبانی نمی‌شود.")
+        }
+        val client = accounts.clientFor(acc)
+        val lastId = try {
+            client.getMessages(chat.shadGuid, 1).firstOrNull()?.messageId
+                ?: db.messageDao().recent(chatId, 1).firstOrNull()?.shadMessageId
+        } catch (e: ShadException) {
+            db.messageDao().recent(chatId, 1).firstOrNull()?.shadMessageId
+        }
+        if (lastId.isNullOrBlank()) {
+            // Server history is empty: local cleanup matches server truth.
+            db.messageDao().deleteByChat(chatId)
+            db.chatDao().deleteById(chatId)
+            return AppResult.Ok(Unit)
+        }
+        return try {
+            client.deleteChatHistory(chat.shadGuid, lastId)
+            db.messageDao().deleteByChat(chatId)
+            db.chatDao().deleteById(chatId)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err("حذف در شاد انجام نشد: ${e.message ?: "خطای سرور"}")
+        }
     }
 
-    suspend fun markRead(chatId: String) {
-        db.chatDao().markRead(chatId)
-        val chat = db.chatDao().byId(chatId) ?: return
-        val acc = db.accountDao().byId(chat.accountId) ?: return
-        runCatching { accounts.clientFor(acc).markRead(chat.shadGuid) }
+    /**
+     * Mark a chat read in Shad for real: resolve the last message from
+     * the server, call `seenChats` with the OWNING account, and only
+     * after the server confirms clear the local unread state. Any
+     * failure leaves local state untouched and returns the error —
+     * "read" is never shown on a guess. (The old code called a
+     * nonexistent `markRead` RPC and unconditionally marked local read;
+     * the server ignored it and unread returned on the next sync.)
+     */
+    suspend fun markRead(chatId: String): AppResult<Unit> {
+        val chat = db.chatDao().byId(chatId) ?: return AppResult.Err("گفتگو یافت نشد.")
+        val acc = db.accountDao().byId(chat.accountId) ?: return AppResult.Err("حساب متصل نیست.")
+        val client = accounts.clientFor(acc)
+        var fetchOk = true
+        val serverLast = try {
+            client.getMessages(chat.shadGuid, 1).firstOrNull()?.messageId
+        } catch (e: ShadException) {
+            fetchOk = false
+            null
+        }
+        val localLast = db.messageDao().recent(chatId, 1).firstOrNull()?.shadMessageId
+        val lastId = serverLast?.takeIf { it.isNotBlank() }
+            ?: localLast?.takeIf { it.isNotBlank() }
+        if (lastId.isNullOrBlank()) {
+            if (!fetchOk) {
+                return AppResult.Err("دریافت آخرین پیام از سرور ناموفق بود؛ وضعیت خوانده‌شدن تغییر نکرد.")
+            }
+            // The server confirms this chat has no messages: nothing to mark.
+            db.chatDao().markRead(chatId)
+            return AppResult.Ok(Unit)
+        }
+        return try {
+            client.seenChats(chat.shadGuid, lastId)
+            db.chatDao().markRead(chatId)
+            db.messageDao().markChatIncomingRead(chatId)
+            AppResult.Ok(Unit)
+        } catch (e: ShadException) {
+            AppResult.Err("خوانده‌شدن در شاد ثبت نشد: ${e.message ?: "خطای سرور"}")
+        }
     }
 
     // ---------- sync (per account, isolated) ----------
@@ -220,8 +297,23 @@ class MessagingRepository(
         val client = accounts.clientFor(account)
         val chatId = "${account.id}:$chatGuid"
         val messages = client.getMessages(chatGuid, limit)
+        val freshIncoming = ArrayList<ShadMessageInfo>()
         for (m in messages) {
-            val id = "${account.id}:${m.messageId.ifBlank { UUID.randomUUID() }}"
+            // A message without a server id can never be seen-marked,
+            // deleted or deduped; skip it rather than invent an identity.
+            if (m.messageId.isBlank()) continue
+            val id = "${account.id}:${m.messageId}"
+            val existing = db.messageDao().byId(id)
+            // Status comes ONLY from server data: a server-listed own
+            // message is at least DELIVERED; READ requires the server's
+            // own seen marker (seenCount) — never a guess, and never
+            // downgraded once READ.
+            val status = when {
+                m.isMine && m.seenCount > 0 -> MessageStatus.READ
+                existing?.status == MessageStatus.READ -> MessageStatus.READ
+                m.isMine -> MessageStatus.DELIVERED
+                else -> existing?.status ?: MessageStatus.SENT
+            }
             db.messageDao().insertIgnore(
                 Message(
                     id = id,
@@ -237,9 +329,14 @@ class MessagingRepository(
                     fileId = m.fileId,
                     fileName = m.fileName,
                     mimeType = m.mimeType,
-                    fileSize = m.fileSize
+                    fileSize = m.fileSize,
+                    status = status
                 )
             )
+            if (m.isMine && m.seenCount > 0 && existing?.status != MessageStatus.READ) {
+                db.messageDao().setStatus(id, MessageStatus.READ)
+            }
+            if (existing == null && !m.isMine) freshIncoming += m
         }
         val newest = messages.maxByOrNull { it.timestamp }
         if (newest != null && newest.timestamp > 0) {
@@ -253,6 +350,45 @@ class MessagingRepository(
                 )
             }
         }
+        notifyFreshIncoming(account, chatId, freshIncoming)
+    }
+
+    /**
+     * Notify for genuinely new incoming messages (first time this device
+     * sees them): one notification per chat per sync with the latest
+     * text, naming the owning account. Suppressed when notifications are
+     * off in settings, the chat is muted, the chat is currently open, on
+     * an account's first sync (backlog), or for stale history.
+     */
+    private suspend fun notifyFreshIncoming(
+        account: ShadAccount,
+        chatId: String,
+        fresh: List<ShadMessageInfo>
+    ) {
+        val notify = notifier ?: return
+        if (fresh.isEmpty()) return
+        if (account.lastSyncAt <= 0L) return
+        if (OpenChatTracker.openChatId == chatId) return
+        val chat = db.chatDao().byId(chatId) ?: return
+        if (chat.isMuted) return
+        val now = System.currentTimeMillis()
+        val recent = fresh.filter {
+            it.timestamp >= now - 15 * 60 * 1000L &&
+                it.timestamp >= account.lastSyncAt - 2 * 60 * 1000L
+        }
+        if (recent.isEmpty()) return
+        val store = prefs ?: return
+        if (!store.notifications.first()) return
+        val showPreview = store.notificationPreview.first()
+        val latest = recent.maxByOrNull { it.timestamp } ?: return
+        notify.showMessageNotification(
+            accountId = account.id,
+            chatGuid = chat.shadGuid,
+            senderName = chat.title.ifBlank { latest.senderGuid },
+            accountLabel = account.phone,
+            preview = latest.text.ifBlank { "پیام جدید" },
+            showPreview = showPreview
+        )
     }
 
     // ---------- operations (always via the owning account) ----------

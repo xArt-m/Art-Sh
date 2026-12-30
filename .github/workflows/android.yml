@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          TAG="v1.05"
+          TAG="v1.06"
           if gh release view "$TAG" > /dev/null 2>&1; then
             TAG="v1.05-${GITHUB_RUN_ID}"
           fi

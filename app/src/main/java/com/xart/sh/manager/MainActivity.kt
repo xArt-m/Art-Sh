@@ -75,6 +75,9 @@ import com.xart.sh.manager.ui.screens.SettingsScreen
 import com.xart.sh.manager.ui.theme.AppTheme
 import com.xart.sh.manager.ui.theme.XArtColors
 import com.xart.sh.manager.ui.theme.XArtTheme
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.statusBarsPadding
 
 /**
  * Single-activity app. Bottom navigation has exactly three destinations:
@@ -85,6 +88,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // True edge-to-edge: content draws behind the system bars and
+        // pads itself with window insets (root statusBarsPadding,
+        // composer ime/navigation padding), so nothing hides under the
+        // status bar, gesture bar or keyboard on any screen size.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         // Notification deep link: xartsh://chat/{accountId}/{chatGuid}
         val deepChatId = intent?.data?.let { uri ->
             val parts = uri.pathSegments
@@ -127,7 +137,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            XArtTheme(theme = theme, custom = customPalette) {
+            val themeMode by app.container.prefs.themeMode.collectAsState(initial = "SYSTEM")
+            val effectiveTheme = resolveEffectiveTheme(theme, themeMode, isSystemInDarkTheme())
+            XArtTheme(theme = effectiveTheme, custom = customPalette) {
                 XArtNav(deepChatId = deepChatId, theme = theme)
             }
         }
@@ -140,6 +152,22 @@ class MainActivity : ComponentActivity() {
 }
 
 private val TABS = listOf("chats", "accounts", "settings")
+
+/**
+ * Resolves the stored preset + display mode (SYSTEM/LIGHT/DARK) into the
+ * preset actually applied. A custom Telegram theme always wins; a mode
+ * that contradicts the stored preset falls back to GLASS (dark) or DAY
+ * (light), so Dark/Light/System switching is honoured instantly.
+ */
+private fun resolveEffectiveTheme(stored: AppTheme, mode: String, systemDark: Boolean): AppTheme {
+    if (stored == AppTheme.CUSTOM) return stored
+    val wantDark = when (mode) {
+        "LIGHT" -> false
+        "DARK" -> true
+        else -> systemDark
+    }
+    return if (stored.dark == wantDark) stored else if (wantDark) AppTheme.GLASS else AppTheme.DAY
+}
 
 @Composable
 private fun XArtNav(deepChatId: String?, theme: AppTheme) {
@@ -211,8 +239,8 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                             spotColor = Color.Black.copy(alpha = 0.5f)
                         )
                         .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xD9101622))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
+                        .background(XArtColors.Header.copy(alpha = 0.95f))
+                        .border(1.dp, XArtColors.Divider, RoundedCornerShape(28.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -230,7 +258,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                             modifier = Modifier
                                 .width(58.dp)
                                 .clip(RoundedCornerShape(22.dp))
-                                .background(if (selected) Color.White else Color.Transparent)
+                                .background(if (selected) XArtColors.Accent else Color.Transparent)
                                 .clickable { nav.navigate(tab) { popUpTo("chats") { saveState = true }; restoreState = true } }
                                 .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -240,10 +268,10 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                     .trim().firstOrNull()?.uppercase() ?: "?"
                                 Box(
                                     modifier = Modifier.size(22.dp).clip(CircleShape)
-                                        .background(if (selected) Color.White else XArtColors.Accent),
+                                        .background(if (selected) XArtColors.Accent else XArtColors.Surface2),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(letter, color = if (selected) XArtColors.Accent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(letter, color = if (selected) Color.White else XArtColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 Icon(
@@ -253,14 +281,14 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
                                         else -> Icons.Filled.Settings
                                     },
                                     contentDescription = null,
-                                    tint = if (selected) Color(0xFF0B1220) else XArtColors.Text2,
+                                    tint = if (selected) Color.White else XArtColors.Text2,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 label,
-                                color = if (selected) Color(0xFF0B1220) else XArtColors.Text2,
+                                color = if (selected) Color.White else XArtColors.Text2,
                                 fontSize = 9.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -271,7 +299,7 @@ private fun XArtNav(deepChatId: String?, theme: AppTheme) {
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(padding)) {
             GlassBackdrop()
             NavHost(
                 navController = nav,

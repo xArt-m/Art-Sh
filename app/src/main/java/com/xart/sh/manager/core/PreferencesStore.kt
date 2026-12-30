@@ -23,6 +23,7 @@ class PreferencesStore(private val context: Context) {
 
     private object Keys {
         val THEME = stringPreferencesKey("theme")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val LANGUAGE = stringPreferencesKey("language")
         val NOTIFICATIONS = booleanPreferencesKey("notifications")
         val NOTIFICATION_PREVIEW = booleanPreferencesKey("notification_preview")
@@ -34,6 +35,9 @@ class PreferencesStore(private val context: Context) {
         get() = File(context.filesDir, "custom_theme.attheme")
 
     val theme: Flow<AppTheme> = context.prefs.data.map { AppTheme.fromName(it[Keys.THEME]) }
+
+    /** Display mode: SYSTEM (follow OS), LIGHT or DARK. Default SYSTEM. */
+    val themeMode: Flow<String> = context.prefs.data.map { it[Keys.THEME_MODE] ?: "SYSTEM" }
     val language: Flow<String> = context.prefs.data.map { it[Keys.LANGUAGE] ?: "fa" }
     val notifications: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATIONS] ?: true }
     val notificationPreview: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATION_PREVIEW] ?: true }
@@ -43,6 +47,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setTheme(theme: AppTheme) {
         context.prefs.edit { it[Keys.THEME] = theme.name }
+    }
+
+    suspend fun setThemeMode(mode: String) {
+        context.prefs.edit { it[Keys.THEME_MODE] = mode }
     }
 
     suspend fun setLanguage(lang: String) {

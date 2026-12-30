@@ -385,7 +385,13 @@ fun ChatsScreen(
             TextButton(
                 onClick = {
                     confirmDelete = false
-                    runBatch { ids -> app.container.messaging.deleteConversations(ids) }
+                    scope.launch {
+                        val failures = app.container.messaging.deleteConversations(selectedIds.toList())
+                        // Selection clears only when the server confirmed
+                        // every deletion; otherwise it stays visible so
+                        // the user can see the failure instead of a fake success.
+                        if (failures == 0) selectedIds = emptySet()
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("حذف", color = XArtColors.Danger) }

@@ -78,6 +78,8 @@ import androidx.core.content.FileProvider
 import com.xart.sh.manager.R
 import com.xart.sh.manager.core.AppResult
 import com.xart.sh.manager.core.TelegramThemeParser
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import com.xart.sh.manager.data.Message
 import com.xart.sh.manager.data.MessageStatus
 import com.xart.sh.manager.data.MessageType
@@ -135,6 +137,44 @@ fun ChatScreen(
     var editText by remember { mutableStateOf("") }
     var showQuick by remember { mutableStateOf(false) }
     var phoneReplyFor by remember { mutableStateOf<String?>(null) }
+    var chatEntity by remember { mutableStateOf<com.xart.sh.manager.data.Chat?>(null) }
+    var accountPhone by remember { mutableStateOf("") }
+    LaunchedEffect(chatId) {
+        val c = app.container.db.chatDao().byId(chatId)
+        chatEntity = c
+        accountPhone = c?.let { app.container.db.accountDao().byId(it.accountId)?.phone } ?: ""
+    }
+
+    /**
+     * Expand quick-message variables with REAL values at use time:
+     * {phone} = tapped number (phone-reply flow) or the contact's number,
+     * {account_phone} = the sending account's number, {contact_phone},
+     * {name}, {username}, {date}, {time}. A variable whose value is not
+     * available is left literally in the composer — never fabricated —
+     * and the result is always placed in the composer where it stays
+     * visible and editable before sending.
+     */
+    fun applyQuickTemplate(body: String, tappedPhone: String? = null): String {
+        var out = body
+        val now = System.currentTimeMillis()
+        fun enDigits(s: String): String = s.map { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                else -> ch
+            }
+        }.joinToString("")
+        val contactPhone = chatEntity?.contactPhone?.takeIf { it.isNotBlank() }
+        val phone = tappedPhone?.takeIf { it.isNotBlank() } ?: contactPhone
+        if (phone != null) out = out.replace("{phone}", phone)
+        if (contactPhone != null) out = out.replace("{contact_phone}", contactPhone)
+        if (accountPhone.isNotBlank()) out = out.replace("{account_phone}", accountPhone)
+        chatEntity?.title?.takeIf { it.isNotBlank() }?.let { out = out.replace("{name}", it) }
+        chatEntity?.contactUsername?.takeIf { it.isNotBlank() }?.let { out = out.replace("{username}", it.trimStart('@')) }
+        out = out.replace("{date}", enDigits(java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(now))))
+        out = out.replace("{time}", enDigits(java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(now))))
+        return out
+    }
     var headerMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<Message?>(null) }
     var attachMenuOpen by remember { mutableStateOf(false) }
@@ -150,6 +190,14 @@ fun ChatScreen(
         account = app.container.messaging.accountById(cid)
     }
     LaunchedEffect(chatId) { app.container.messaging.markRead(chatId) }
+    DisposableEffect(chatId) {
+        com.xart.sh.manager.notifications.OpenChatTracker.openChatId = chatId
+        onDispose {
+            if (com.xart.sh.manager.notifications.OpenChatTracker.openChatId == chatId) {
+                com.xart.sh.manager.notifications.OpenChatTracker.openChatId = null
+            }
+        }
+    }
     LaunchedEffect(currentChat?.id, account?.id) {
         val c = currentChat ?: return@LaunchedEffect
         val a = account ?: return@LaunchedEffect
@@ -546,6 +594,8 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .imePadding()
+                            .navigationBarsPadding()
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                             .clip(RoundedCornerShape(30.dp))
                             .background(XArtColors.Surface2)
@@ -811,7 +861,7 @@ fun ChatScreen(
             }
             Text("پیام‌های آماده", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             quickMessages.filter { it.enabled }.forEach { qm ->
-                TextButton(onClick = { input = qm.body; showQuick = false }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { input = applyQuickTemplate(qm.body); showQuick = false }, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(qm.title, fontWeight = FontWeight.SemiBold)
                         Text(qm.body, color = XArtColors.Text2, fontSize = 13.sp)
@@ -853,11 +903,11 @@ fun ChatScreen(
             phoneReplies.filter { it.enabled }.forEach { pr ->
                 TextButton(
                     onClick = {
+                        // Insert the variable-expanded reply into the
+                        // composer: visible and editable before sending,
+                        // never fired off blindly.
+                        input = applyQuickTemplate(pr.body, tappedPhone = phone)
                         phoneReplyFor = null
-                        scope.launch {
-                            val res = app.container.messaging.sendText(chatId, pr.body)
-                            if (res is AppResult.Err) snackbar.showSnackbar(res.message)
-                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
