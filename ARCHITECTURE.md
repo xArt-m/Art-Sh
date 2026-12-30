@@ -1,4 +1,4 @@
-# Architecture — xArt Sh 1.05
+# Architecture — xArt Sh 1.09
 
 ## نگاشت به معماری تلگرام اندروید
 
@@ -7,13 +7,15 @@
 | مفهوم تلگرام | پیاده‌سازی xArt Sh |
 |---|---|
 | Chat list (DialogsActivity) | `ChatsScreen` — لیست یکپارچه همه حساب‌ها |
-| Chat screen (ChatActivity) | `ChatScreen` — حباب‌ها، ریپلای، منوی نگه‌داشتن |
+| Chat screen (ChatActivity) | `ChatScreen` — حباب‌ها، ریپلای، منوی نگه‌داشتن، Quick Messages به‌جای ایموجی |
 | Profile (ProfileActivity) | `ContactProfileScreen` / `MyProfileScreen` |
 | Settings (ProfileActivity sections) | `SettingsScreen` |
-| Account switching | `AccountsScreen` + `AccountManager` (بدون سقف ۳ حساب) |
+| Account switching | `ActiveAccountAvatar` + `AccountSwitcherSheet` در گوشه بالا + `AccountManager` (بدون سقف حساب) |
 | Theme engine | `XArtTheme` (تیره پریمیوم) |
 | Notifications | `NotificationHelper` + deep link |
 | MTProto (حذف) | `IranLmsShadClient` (IranLMS v6) — هیچ اتصالی به تلگرام نیست |
+| Emoji panel → Quick Messages | `ChatScreen.showQuick` + `applyQuickTemplate` |
+| Phone numbers | `PhonesScreen` + `PreferencesStore.phoneSource` |
 
 ## ساختار ماژول‌ها
 
@@ -28,7 +30,8 @@ app/src/main/java/com/xart/sh/manager/
 ├── accounts/                # AccountManager — نشست‌های مستقل نامحدود
 ├── messaging/               # MessagingRepository — لایه حساب‌آگاه
 ├── notifications/           # اعلان‌ها + SyncWorker
-└── ui/                      # theme, components, screens
+├── ui/                      # theme, components, screens
+└── docs/                    # TELEGRAM_X_UI_AUDIT, ADAPTER_MAPPING, DEPENDENCY_AUDIT, ACCEPTANCE_TEST
 ```
 
 ## اصول کلیدی
