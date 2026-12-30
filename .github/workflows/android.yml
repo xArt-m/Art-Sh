@@ -81,6 +81,18 @@ jobs:
       - name: Surface build errors as annotations
         if: failure()
         run: |
-          grep -E "^e: |error:|^w: " /tmp/build.log | head -80 | while IFS= read -r l; do echo "::error::$l"; done || true
-          sed -n '/What went wrong/,/^$/p' /tmp/build.log | head -60 | while IFS= read -r l; do echo "::error::GRADLE: $l"; done || true
-          tail -40 /tmp/build.log | while IFS= read -r l; do echo "::error::TAIL: $l"; done || true
+          # GitHub shows at most 10 annotations per step: report real errors first.
+          { grep -E "^e: |^Execution failed|What went wrong|^> |error:" /tmp/build.log | head -40; } > /tmp/errs.txt || true
+          if [ ! -s /tmp/errs.txt ]; then
+            tail -40 /tmp/build.log > /tmp/errs.txt || true
+          fi
+          n=0
+          while IFS= read -r l; do
+            n=$((n+1))
+            if [ "$n" -le 10 ]; then echo "::error::$l"; fi
+            echo "$l" >> "$GITHUB_STEP_SUMMARY"
+          done < /tmp/errs.txt
+          echo "### Full error excerpt" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -120 /tmp/build.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
