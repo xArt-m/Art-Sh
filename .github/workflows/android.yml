@@ -79,6 +79,35 @@ jobs:
           ./gradlew :app:compileLatestDebugJavaWithJavac --stacktrace --no-daemon 2>&1 | tee /tmp/build.log
           ./gradlew :app:processLatestDebugResources --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
           ./gradlew :app:processLatestDebugMainManifest --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
+          ./gradlew :app:assembleLatestDebug --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
+
+      - name: Locate the debug APK
+        if: success()
+        run: |
+          find app/build/outputs/apk -name '*.apk' -printf '%p %s bytes\n' 2>/dev/null || true
+          ls -la app/build/outputs/apk/latest/debug 2>/dev/null || true
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xArt-Sh-1.11-debug
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish debug APK as a GitHub Release asset
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          version="1.11.${GITHUB_RUN_NUMBER}"
+          tag="v1.11-build-${GITHUB_RUN_NUMBER}"
+          apk="$(find app/build/outputs/apk -name '*.apk' | head -1)"
+          echo "APK=$apk"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "xArt Sh $version (Telegram X UI, step 2)" --notes "Automated debug build from $GITHUB_SHA (run $GITHUB_RUN_NUMBER)."
+          find app/build/outputs/apk -name '*.apk' -exec gh release upload "$tag" {} --clobber \;
 
       - name: Surface build errors as annotations
         if: failure()
