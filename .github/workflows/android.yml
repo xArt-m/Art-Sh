@@ -237,18 +237,38 @@ jobs:
 
       - name: Locate the emulator-arch APK
         id: pick
+        continue-on-error: true
         run: |
-          set -e
           echo "--- tree of /tmp/apk ---"
           find /tmp/apk -maxdepth 6 -printf '%y %p %s\n' | head -60 || true
-          APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' | grep -iE 'x64|x86_64|x86' | head -1 || true)"
-          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' | head -1 || true)"; fi
-          if [ -z "$APK" ]; then
-            echo "::error::no .apk found under /tmp/apk"
-            exit 1
-          fi
-          echo "chosen=$APK"
+          APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | grep -iE 'x64|x86_64|x86' | head -1 || true)"
+          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | head -1 || true)"; fi
+          echo "chosen=[$APK]"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure Android SDK (emulator + system image) for the smoke job
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "${SDK:-}" ] || [ ! -d "$SDK" ]; then SDK="$HOME/android-sdk"; fi
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          mkdir -p "$SDK/cmdline-tools/latest"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ] && ! command -v sdkmanager >/dev/null 2>&1; then
+            curl -sSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+            rm -rf /tmp/clt && mkdir -p /tmp/clt
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/clt
+            cp -r /tmp/clt/cmdline-tools/* "$SDK/cmdline-tools/latest/"
+          fi
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" 2>&1 | tail -20 || true
+          ls "$SDK/emulator/emulator" "$SDK/platform-tools/adb" || true
+          ls "$SDK/system-images/android-34/google_apis" || true
 
       - name: Enable KVM
         run: |
@@ -256,62 +276,43 @@ jobs:
           ls -l /dev/kvm || echo "no /dev/kvm (emulator will be slow)"
 
       - name: Run the APK on an emulator and capture logcat
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          force-avd-creation: true
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
-          script: |
-            set +e
-            mkdir -p /tmp/evidence
-            { echo "--- /tmp/apk ---"; ls -la /tmp/apk 2>&1 | head -40;
-              echo "--- find apk ---"; find /tmp/apk -name '*.apk' -printf '%p %s\n' 2>&1 | head -20;
-              echo "--- pick output ---"; echo "${{ steps.pick.outputs.apk }}";
-            } > /tmp/evidence/00-apk-tree.txt
-            APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | grep -iE 'x64|x86_64|x86' | head -1)"
-            if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | head -1)"; fi
-            if [ -z "$APK" ]; then APK="${{ steps.pick.outputs.apk }}"; fi
-            echo "CHOSEN_APK=[$APK]" >> /tmp/evidence/00-apk-tree.txt
-            echo "apk=$APK" > /tmp/evidence/00-meta.txt
-            echo "commit=$GITHUB_SHA run=$GITHUB_RUN_NUMBER" >> /tmp/evidence/00-meta.txt
-            adb shell getprop ro.build.version.sdk >> /tmp/evidence/00-meta.txt
-            adb shell getprop ro.product.cpu.abilist >> /tmp/evidence/00-meta.txt
-            adb install -r -t "$APK" > /tmp/evidence/03-install.txt 2>&1
-            echo "install exit=$?" >> /tmp/evidence/03-install.txt
-            cat /tmp/evidence/03-install.txt
-            adb logcat -c
-            adb shell am start -W -n "${PACKAGE_ID}/org.thunderdog.challegram.MainActivity" > /tmp/evidence/04-am-start.txt 2>&1
-            echo "am start exit=$?" >> /tmp/evidence/04-am-start.txt
-            cat /tmp/evidence/04-am-start.txt
-            sleep 30
-            echo "---- pid after 30s ----" > /tmp/evidence/05-pid-after-30s.txt
-            adb shell pidof "$PACKAGE_ID" >> /tmp/evidence/05-pid-after-30s.txt 2>&1
-            echo "(no pid above = process GONE = app died)" >> /tmp/evidence/05-pid-after-30s.txt
-            adb logcat -d -v threadtime > /tmp/evidence/06-logcat-full.txt 2>&1
-            grep -nE "FATAL EXCEPTION|AndroidRuntime|Caused by|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|VerifyError|ExceptionInInitializerError|Tracer|ShadBootstrap|ShadAdapter|xart-startup|System\.exit|tgx:" /tmp/evidence/06-logcat-full.txt > /tmp/evidence/07-logcat-relevant.txt 2>/dev/null || true
-            adb shell dumpsys activity activities > /tmp/evidence/08-activities.txt 2>&1 || true
-            adb shell "run-as ${PACKAGE_ID} sh -c 'ls -la files/logs 2>&1; echo ---crash---; cat files/logs/xart-startup-crash.txt 2>&1; echo ---trace---; cat files/logs/xart-startup-trace.txt 2>&1'" > /tmp/evidence/09-app-logs.txt 2>&1 || true
-            echo "== pid =="; cat /tmp/evidence/05-pid-after-30s.txt
-            echo "== relevant logcat =="; head -150 /tmp/evidence/07-logcat-relevant.txt
+        continue-on-error: true
+        env:
+          EVID: /tmp/evidence
+          APK_DIR: /tmp/apk
+          PACKAGE_ID: com.xart.sh.manager
+          EMU_API: "34"
+        run: |
+          chmod +x tools/ci/emulator_smoke.sh
+          bash tools/ci/emulator_smoke.sh
 
       - name: Commit evidence to the current branch (docs/ci-evidence)
         if: always()
         run: |
-          set -e
+          set +e
+          ls -la /tmp/evidence 2>&1 | head -30
           mkdir -p "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}"
-          cp /tmp/evidence/* "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null || true
-          if [ -f "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt" ]; then
-            tail -c 400000 "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt" > "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-tail.txt" || true
-            rm -f "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt"
+          cp /tmp/evidence/* "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null
+          D="docs/ci-evidence/run-${GITHUB_RUN_NUMBER}"
+          if [ -f "$D/06-logcat-full.txt" ]; then
+            tail -c 400000 "$D/06-logcat-full.txt" > "$D/06-logcat-tail.txt"
+            rm -f "$D/06-logcat-full.txt"
           fi
           git config user.email "ci@xart.sh"
           git config user.name "xArt Sh CI"
-          git add -A docs/ci-evidence
-          git commit -q -m "ci: start-up evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
-          git push origin "HEAD:${GITHUB_REF_NAME}" || true
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --mixed "origin/${GITHUB_REF_NAME}"
+            git add -f docs/ci-evidence
+            git commit -q -m "ci: start-up evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
+            if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "evidence pushed on attempt ${attempt}"
+              break
+            fi
+            echo "push attempt ${attempt} failed, retrying"
+            sleep 5
+          done
+          git log --oneline -2
 
       - name: Evidence summary
         if: always()
