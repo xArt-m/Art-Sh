@@ -63,6 +63,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var disposed = false
+    private val bindLock = Any()
 
     /** Telegram X account index this client belongs to (from SetTdlibParameters). */
     @Volatile var tgxAccountId: Int? = null
@@ -233,20 +234,27 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     private fun ensureBound(c: ShadEngineContainer) {
         val tgx = tgxAccountId ?: return
         if (shadAccountId != null) return
-        val account = adapter.shadAccountFor(c, tgx)
-        if (account == null) {
-            if (authState !is TdApi.AuthorizationStateWaitPhoneNumber) {
-                setAuth(TdApi.AuthorizationStateWaitPhoneNumber())
+        synchronized(bindLock) {
+            // Re-check under the lock: two concurrent requests must not both
+            // publish Ready + the whole chat list.
+            if (shadAccountId != null) return
+            val account = adapter.shadAccountFor(c, tgx)
+            if (account == null) {
+                publishAuthOnce(TdApi.AuthorizationStateWaitPhoneNumber())
+                return
             }
-            return
+            shadAccountId = account.id
+            meGuid = account.userGuid
+            if (account.userGuid.isNotBlank()) meUserId = ids.userIdFor(account.userGuid)
+            publishAuthOnce(TdApi.AuthorizationStateReady())
+            prepareReady(c, account)
         }
-        shadAccountId = account.id
-        meGuid = account.userGuid
-        if (account.userGuid.isNotBlank()) meUserId = ids.userIdFor(account.userGuid)
-        if (authState !is TdApi.AuthorizationStateReady) {
-            setAuth(TdApi.AuthorizationStateReady())
-        }
-        prepareReady(c, account)
+    }
+
+    /** Never emit the same authorization state twice in a row. */
+    private fun publishAuthOnce(state: TdApi.AuthorizationState) {
+        if (authState::class == state::class) return
+        setAuth(state)
     }
 
     private fun prepareReady(c: ShadEngineContainer, account: ShadAccount) {
