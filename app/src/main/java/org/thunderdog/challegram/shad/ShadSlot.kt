@@ -128,7 +128,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             is TdApi.SetAuthenticationPhoneNumber -> onSetPhoneNumber(c, query, completion)
             is TdApi.CheckAuthenticationCode -> onCheckCode(c, query, completion)
             is TdApi.CheckAuthenticationPassword -> onCheckPassword(c, query, completion)
-            is TdApi.ResendAuthenticationCode -> onResendCode(c, query, completion)
+            is TdApi.ResendAuthenticationCode -> onResendCode(c, completion)
             is TdApi.LogOut -> onLogOut(c, completion)
             is TdApi.Close -> onClose(completion)
             is TdApi.Destroy -> onDestroy(completion)
@@ -788,8 +788,9 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         } else {
             TdApi.MessageText(TdApi.FormattedText(caption, emptyArray()), null, null)
         }
-        if (info.replyToId != null && info.replyToId.isNotBlank()) {
-            val replyId = ids.messageIdFor(info.replyToId)
+        val replyToId = info.replyToId
+        if (!replyToId.isNullOrBlank()) {
+            val replyId = ids.messageIdFor(replyToId)
             m.replyTo = TdApi.MessageReplyToMessage(chatId, replyId, null, 0, "", null, 0, null)
         }
         return m
@@ -1049,6 +1050,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         emit(TdApi.UpdateMessageSendFailed(failed, localId, err))
     }
 
+    private fun friendly(e: Throwable): String = e.message ?: "Shad error"
+
     private fun updateChatAfterSend(guid: String, chatId: Long, text: String, date: Int) {
         val chat = chatIdMap.values.firstOrNull { it.shadGuid == guid } ?: return
         val updated = chat.copy(lastMessage = text.ifBlank { chat.lastMessage }, lastMessageAt = date * 1000L)
@@ -1101,7 +1104,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
 
     private fun onDeleteMessages(c: ShadEngineContainer, q: TdApi.DeleteMessages, completion: Client.Completion): TdApi.Object? {
         val guid = ids.guidForChat(q.chatId) ?: return TdApi.Error(400, "Chat not found")
-        val serverIds = q.messageIds.mapNotNull { messageGuidById[it] ?: ids.serverIdForMessage(it) }
+        val serverIds = q.messageIds.toList().mapNotNull { messageGuidById[it] ?: ids.serverIdForMessage(it) }
         if (serverIds.isEmpty()) return TdApi.Error(400, "Nothing to delete")
         if (tgxAccountId == null) return TdApi.Error(401, "Account is not initialized yet")
         scope.launch {
@@ -1148,20 +1151,23 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     }
 
     private fun onGetUser(c: ShadEngineContainer, q: TdApi.GetUser, completion: Client.Completion): TdApi.Object? {
-        val guid = ids.guidForUser(q.userId)
-        if (guid != null) {
+        val guid = ids.guidForUser(q.userId) ?: return TdApi.Error(404, "User not found")
+        // A contact from the real Shad chat list.
+        chatIdMap.values.firstOrNull { !it.isGroup && !it.isChannel && it.shadGuid == guid }?.let { chat ->
+            completion.complete(buildUser(q.userId, chat.title, "", chat.contactUsername, chat.contactPhone))
+            return null
+        }
+        if (tgxAccountId == null) return TdApi.Error(401, "Account is not initialized yet")
+        scope.launch {
+            ensureBound(c)
             val account = shadAccountId?.let { accountOf(c, it) }
             if (account != null && guid == account.userGuid) {
                 completion.complete(buildUser(q.userId, account.displayName, "", account.username, account.phone))
-                return null
-            }
-            val chat = chatIdMap.values.firstOrNull { !it.isGroup && !it.isChannel && it.shadGuid == guid }
-            if (chat != null) {
-                completion.complete(buildUser(q.userId, chat.title, "", chat.contactUsername, chat.contactPhone))
-                return null
+            } else {
+                completion.complete(TdApi.Error(404, "User not found"))
             }
         }
-        return TdApi.Error(404, "User not found")
+        return null
     }
 
     // ------------------------------------------------------------------
