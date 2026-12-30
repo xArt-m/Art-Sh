@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.xart.sh.manager.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -40,7 +39,12 @@ class PreferencesStore(private val context: Context) {
     private val customThemeFile: File
         get() = File(context.filesDir, "custom_theme.attheme")
 
-    val theme: Flow<AppTheme> = context.prefs.data.map { AppTheme.fromName(it[Keys.THEME]) }
+    /**
+     * Stored theme name as a plain string. v1.10 stored the Compose-side
+     * AppTheme enum name here; the Telegram X UI reads its own theme
+     * (ThemeController) and this value is only a persisted preference.
+     */
+    val theme: Flow<String> = context.prefs.data.map { it[Keys.THEME] ?: "TELEGRAM_DARK" }
 
     /** Display mode: SYSTEM (follow OS), LIGHT or DARK. Default SYSTEM. */
     val themeMode: Flow<String> = context.prefs.data.map { it[Keys.THEME_MODE] ?: "SYSTEM" }
@@ -65,8 +69,8 @@ class PreferencesStore(private val context: Context) {
         context.prefs.edit { it[Keys.PHONE_SOURCE] = source }
     }
 
-    suspend fun setTheme(theme: AppTheme) {
-        context.prefs.edit { it[Keys.THEME] = theme.name }
+    suspend fun setTheme(theme: String) {
+        context.prefs.edit { it[Keys.THEME] = theme }
     }
 
     suspend fun setThemeMode(mode: String) {
@@ -127,8 +131,8 @@ class PreferencesStore(private val context: Context) {
         context.prefs.edit { p ->
             p.remove(Keys.CUSTOM_THEME_NAME)
             p[Keys.CUSTOM_THEME_VERSION] = (p[Keys.CUSTOM_THEME_VERSION] ?: 0L) + 1
-            if (p[Keys.THEME] == AppTheme.CUSTOM.name) {
-                p[Keys.THEME] = AppTheme.TELEGRAM_DARK.name
+            if (p[Keys.THEME] == "CUSTOM") {
+                p[Keys.THEME] = "TELEGRAM_DARK"
             }
         }
     }

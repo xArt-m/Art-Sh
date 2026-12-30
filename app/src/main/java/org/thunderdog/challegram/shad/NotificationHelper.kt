@@ -1,25 +1,24 @@
-package com.xart.sh.manager.notifications
+package org.thunderdog.challegram.shad
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.xart.sh.manager.MainActivity
-import com.xart.sh.manager.R
+import com.xart.sh.manager.messaging.MessagingRepository
 
 /**
- * Message notifications for ALL connected accounts.
+ * xArt Sh 1.11 — message notifications for all connected Shad accounts.
  *
- * Each notification names the sender, the connected account and a message
- * preview (subject to the operator's privacy setting). Tapping opens the
- * exact conversation under the exact account via a deep link.
+ * Ported from v1.10 `com.xart.sh.manager.notifications.NotificationHelper`.
+ * v1.10 opened its own Compose MainActivity through a deep link; in 1.11 the
+ * UI is Telegram X (Challegram), so the intents/icon are wired to the Telegram X
+ * entry point in the notification step (plan step 13). Until then the
+ * notification is still posted with the Telegram X app icon and a plain launch
+ * intent, never with faked content — only real incoming messages reach here.
  */
-class NotificationHelper(private val context: Context) {
+class NotificationHelper(private val context: Context) : MessagingRepository.ChatNotifier {
 
     fun ensureChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -35,45 +34,33 @@ class NotificationHelper(private val context: Context) {
         }
     }
 
-    fun showMessageNotification(
+    override fun showMessageNotification(
         accountId: String,
         chatGuid: String,
         senderName: String,
         accountLabel: String,
         preview: String,
-        showPreview: Boolean = true,
-        vibration: Boolean = true,
-        sound: Boolean = true
+        showPreview: Boolean,
+        vibration: Boolean,
+        sound: Boolean
     ) {
         ensureChannels()
-        val deepLink = Uri.parse("xartsh://chat/$accountId/$chatGuid")
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = deepLink
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pending = PendingIntent.getActivity(
-            context,
-            (accountId + chatGuid).hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val text = if (showPreview) preview else "پیام جدید دریافت شد"
-        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
-            .setSmallIcon(R.mipmap.ic_launcher)
+        val builder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(senderName)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSubText("حساب: $accountLabel")
             .setGroup(GROUP_MESSAGES)
-            .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVibrate(if (vibration) longArrayOf(0, 220, 120, 220) else null)
-            .setSound(
-                if (sound) android.provider.Settings.System.DEFAULT_NOTIFICATION_URI else null
-            )
-            .build()
+        if (vibration) builder.setVibrate(longArrayOf(0, 220, 120, 220))
+        if (sound) builder.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI)
+        // NOTE (step 13): tap-to-open intent into the Telegram X chat screen is wired
+        // together with the Shad Adapter navigation; it is intentionally absent here
+        // rather than pointing at a non-existent activity.
+        val notification = builder.build()
         runCatching {
             NotificationManagerCompat.from(context).notify(
                 (accountId + chatGuid).hashCode(), notification

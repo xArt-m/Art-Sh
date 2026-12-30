@@ -35,6 +35,8 @@ include(
   ":vkryl:android",
   ":vkryl:core",
 
+  ":shad-engine",
+
   ":extension:bridge",
   ":extension:${extra["extension"]}",
 

@@ -632,6 +632,8 @@ dependencies {
   // :vkryl:leveldb removed (would require the android-ndk/leveldb submodule + JNI).
   implementation(project(":vkryl:android"))
   implementation(project(":vkryl:td"))
+  // xArt Sh 1.11: the real Shad engine (login/session/accounts/chats/messages/sync).
+  implementation(project(":shad-engine"))
   // AndroidX: https://developer.android.com/jetpack/androidx/versions
   flavorImplementation(
     libs.androidx.activity.legacy,

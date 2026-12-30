@@ -3,6 +3,7 @@ package com.xart.sh.manager.messaging
 import com.xart.sh.manager.accounts.AccountManager
 import com.xart.sh.manager.core.AppResult
 import com.xart.sh.manager.data.AppDatabase
+import com.xart.sh.manager.core.PreferencesStore
 import com.xart.sh.manager.data.Archive
 import com.xart.sh.manager.data.Chat
 import com.xart.sh.manager.data.Message
@@ -20,9 +21,6 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
-import com.xart.sh.manager.core.PreferencesStore
-import com.xart.sh.manager.notifications.NotificationHelper
-import com.xart.sh.manager.notifications.OpenChatTracker
 import com.xart.sh.manager.shad.ShadMessageInfo
 import kotlinx.coroutines.flow.first
 
@@ -36,9 +34,26 @@ import kotlinx.coroutines.flow.first
 class MessagingRepository(
     private val db: AppDatabase,
     private val accounts: AccountManager,
-    private val notifier: NotificationHelper? = null,
+    private val notifier: ChatNotifier? = null,
     private val prefs: PreferencesStore? = null
 ) {
+    /**
+     * Bridge implemented by the app layer (Android notifications are a UI concern).
+     * The engine calls it only for genuinely new incoming messages.
+     */
+    interface ChatNotifier {
+        fun showMessageNotification(
+            accountId: String,
+            chatGuid: String,
+            senderName: String,
+            accountLabel: String,
+            preview: String,
+            showPreview: Boolean,
+            vibration: Boolean,
+            sound: Boolean
+        )
+    }
+
     // ---------- unified inbox ----------
 
     fun observeChats(archive: Int = Archive.MAIN): Flow<List<Chat>> =
@@ -384,7 +399,7 @@ class MessagingRepository(
         val notify = notifier ?: return
         if (fresh.isEmpty()) return
         if (account.lastSyncAt <= 0L) return
-        if (OpenChatTracker.openChatId == chatId) return
+        if (com.xart.sh.manager.core.OpenChatTracker.openChatId == chatId) return
         val chat = db.chatDao().byId(chatId) ?: return
         if (chat.isMuted) return
         val now = System.currentTimeMillis()

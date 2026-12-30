@@ -1,4 +1,4 @@
-package com.xart.sh.manager.notifications
+package com.xart.sh.manager.core
 
 /**
  * The conversation currently open in the foreground UI (if any).
