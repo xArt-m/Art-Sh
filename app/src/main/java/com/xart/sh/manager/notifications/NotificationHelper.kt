@@ -41,7 +41,9 @@ class NotificationHelper(private val context: Context) {
         senderName: String,
         accountLabel: String,
         preview: String,
-        showPreview: Boolean = true
+        showPreview: Boolean = true,
+        vibration: Boolean = true,
+        sound: Boolean = true
     ) {
         ensureChannels()
         val deepLink = Uri.parse("xartsh://chat/$accountId/$chatGuid")
@@ -67,6 +69,10 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVibrate(if (vibration) longArrayOf(0, 220, 120, 220) else null)
+            .setSound(
+                if (sound) android.provider.Settings.System.DEFAULT_NOTIFICATION_URI else null
+            )
             .build()
         runCatching {
             NotificationManagerCompat.from(context).notify(

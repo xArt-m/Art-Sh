@@ -393,7 +393,10 @@ class MessagingRepository(
         if (recent.isEmpty()) return
         val store = prefs ?: return
         if (!store.notifications.first()) return
+        if (!store.notificationsForAccount(account.id).first()) return
         val showPreview = store.notificationPreview.first()
+        val vibration = store.notificationVibration.first()
+        val sound = store.notificationSound.first()
         val latest = recent.maxByOrNull { it.timestamp } ?: return
         notify.showMessageNotification(
             accountId = account.id,
@@ -401,7 +404,9 @@ class MessagingRepository(
             senderName = chat.title.ifBlank { latest.senderGuid },
             accountLabel = account.phone,
             preview = latest.text.ifBlank { "پیام جدید" },
-            showPreview = showPreview
+            showPreview = showPreview,
+            vibration = vibration,
+            sound = sound
         )
     }
 

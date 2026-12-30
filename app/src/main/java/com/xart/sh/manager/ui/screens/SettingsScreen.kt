@@ -92,6 +92,8 @@ fun SettingsScreen(
     var page by remember { mutableStateOf("main") }
     val notificationsOn by app.container.prefs.notifications.collectAsState(initial = true)
     val previewOn by app.container.prefs.notificationPreview.collectAsState(initial = true)
+    val vibrationOn by app.container.prefs.notificationVibration.collectAsState(initial = true)
+    val soundOn by app.container.prefs.notificationSound.collectAsState(initial = true)
     val language by app.container.prefs.language.collectAsState(initial = "fa")
     val customThemeName by app.container.prefs.customThemeName.collectAsState(initial = null)
     val accounts by app.container.accountManager.observeAccounts().collectAsState(initial = emptyList())
@@ -198,6 +200,18 @@ fun SettingsScreen(
                     }
                     SwitchRow("نمایش پیش‌نمایش پیام", previewOn) {
                         scope.launch { app.container.prefs.setNotificationPreview(it) }
+                    }
+                    SwitchRow("صدای اعلان", soundOn) {
+                        scope.launch { app.container.prefs.setNotificationSound(it) }
+                    }
+                    SwitchRow("لرزش", vibrationOn) {
+                        scope.launch { app.container.prefs.setNotificationVibration(it) }
+                    }
+                    accounts.forEach { acc ->
+                        AccountNotificationSwitch(
+                            accountId = acc.id,
+                            label = "اعلان حساب " + (acc.displayName.ifBlank { DigitNormalizer.normalizePhone(acc.phone) })
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     SettingsHeader("امنیت و حریم خصوصی")
@@ -432,6 +446,14 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Text(label, color = XArtColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+@Composable
+private fun AccountNotificationSwitch(accountId: String, label: String) {
+    val app = LocalApp()
+    val scope = rememberCoroutineScope()
+    val enabled by app.container.prefs.notificationsForAccount(accountId).collectAsState(initial = true)
+    SwitchRow(label, enabled) { scope.launch { app.container.prefs.setNotificationsForAccount(accountId, it) } }
 }
 
 @Composable

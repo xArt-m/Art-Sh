@@ -30,7 +30,12 @@ class PreferencesStore(private val context: Context) {
         val CUSTOM_THEME_NAME = stringPreferencesKey("custom_theme_name")
         val CUSTOM_THEME_VERSION = longPreferencesKey("custom_theme_version")
         val PHONE_SOURCE = stringPreferencesKey("phone_variable_source")
+        val NOTIFICATION_VIBRATION = booleanPreferencesKey("notification_vibration")
+        val NOTIFICATION_SOUND = booleanPreferencesKey("notification_sound")
     }
+
+    private fun accountNotificationKey(accountId: String) =
+        booleanPreferencesKey("notif_account_$accountId")
 
     private val customThemeFile: File
         get() = File(context.filesDir, "custom_theme.attheme")
@@ -42,6 +47,10 @@ class PreferencesStore(private val context: Context) {
     val language: Flow<String> = context.prefs.data.map { it[Keys.LANGUAGE] ?: "fa" }
     val notifications: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATIONS] ?: true }
     val notificationPreview: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATION_PREVIEW] ?: true }
+    val notificationVibration: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATION_VIBRATION] ?: true }
+    val notificationSound: Flow<Boolean> = context.prefs.data.map { it[Keys.NOTIFICATION_SOUND] ?: true }
+    fun notificationsForAccount(accountId: String): Flow<Boolean> =
+        context.prefs.data.map { it[accountNotificationKey(accountId)] ?: true }
     val customThemeName: Flow<String?> = context.prefs.data.map { it[Keys.CUSTOM_THEME_NAME] }
     val customThemeVersion: Flow<Long> =
         context.prefs.data.map { it[Keys.CUSTOM_THEME_VERSION] ?: 0L }
@@ -74,6 +83,18 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setNotificationPreview(on: Boolean) {
         context.prefs.edit { it[Keys.NOTIFICATION_PREVIEW] = on }
+    }
+
+    suspend fun setNotificationVibration(on: Boolean) {
+        context.prefs.edit { it[Keys.NOTIFICATION_VIBRATION] = on }
+    }
+
+    suspend fun setNotificationSound(on: Boolean) {
+        context.prefs.edit { it[Keys.NOTIFICATION_SOUND] = on }
+    }
+
+    suspend fun setNotificationsForAccount(accountId: String, on: Boolean) {
+        context.prefs.edit { it[accountNotificationKey(accountId)] = on }
     }
 
     /**
