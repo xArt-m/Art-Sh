@@ -219,3 +219,63 @@ TGX روی `long`/`int53` حساب می‌کند، شاد روی GUID رشته�
 - نسخهٔ ۱.۱۰ روی شاخهٔ `arena/f4ef1de4-art-sh` دست‌نخورده و قابل بیلد است (Release `v1.10`, APK `app-debug.apk`, build 77).
 - تنها کار جدید این دور: ممیزی واقعی سورس TGX (`docs/TGX_NATIVE_AUDIT.md`) و این طرح.
 - هیچ ادعایی دربارهٔ «Telegram X به‌عنوان رابط اصلی» تا اجرای مرحله‌های ۱ و ۳ و سبز شدن G1–G6 مجاز نیست.
+
+---
+
+## ۸. گزارش مرحلهٔ ۱ — نتیجهٔ اولین کامپایل موفق (G1)
+
+**تاریخ:** ۲۰۲۶-۱۲-۳۰ · **شاخه:** `arena/f4ef1de4-art-sh` · **کامیت سبز:** `e33ec8f` · **اجرای CI:** `52760241472` (`success`)
+
+دستور CI: `./gradlew :tdlib:compileDebugJavaWithJavac` و سپس `./gradlew :app:compileLatestDebugJavaWithJavac` روی `ubuntu-latest` با JDK 25 (temurin)، Android SDK 37 و build-tools 37.0.0. نتیجه: **هر دو وظیفه بدون خطا تمام شدند** (G1: رابط اصلی Telegram X بدون وابستگی عملیاتی به TDLib کامپایل می‌شود).
+
+### ۸.۱ فایل‌های تغییریافته/افزوده‌شده در مرحلهٔ ۱ (نسبت به `7c8cabe`)
+
+**افزوده‌شده — رابط واقعی Telegram X (GPL-3.0، بدون تغییر معنایی):**
+- `app/src/main/java/org/thunderdog/challegram/**` (چند هزار فایل Java/Kotlin)، `app/src/main/java/org/drinkmore/Tracer.java`
+- `app/src/main/kotlin/tgx/**`
+- `app/src/main/res/**` (۸۲۲ فایل)، `app/src/main/other/**`، `app/src/main/assets/**`
+- مجموعه‌سورس‌های افزونهٔ TGX: `app/src/{google,latestRelease,nopRelease,qrsRelease,onlyLegacy,onlyLollipop,preMarshmallow,preNougat,prePie,sinceLollipop,sinceMarshmallow,sinceMarshmallowPreQ,sinceNougat,sinceOreo,sincePie,sinceQ}/**`
+- `app/{multidex-rules.pro,proguard-rules.pro,proguard-shrink-only.pro,proguard-r8-bug-android-4.x-workaround.pro,proguard-hms.pro,lint-baseline.xml,google-services.json,agconnect-services.json,.gitignore}`
+- زیرساخت بیلد TGX: `build.gradle.kts`، `settings.gradle.kts`، `gradle.properties`، `properties.gradle.kts`، `version.properties`، `lint.xml`، `spellchecker.dic`، `local.properties.sample`، `gradlew`، `gradlew.bat`، `gradle/**`، `buildSrc/**`، `extension/**`، `stub/fingerprint/**`، `vkryl/{annotation,core,android,td,leveldb}/**`، `tgcalls/**` (فقط به‌عنوان مرجع؛ در بیلد نیست)
+
+**افزوده‌شده — کد xArt Sh 1.11:**
+- `tdlib/` ماژول جدید (`org.drinkless.tdlib`): `TdApi.java` با همان ۱٬۸۲۳ کلاس TdApi ولی **بدون هیچ متد native** (تنها دو متد native `toString()` با `getSimpleName()` جایگزین شد)، و `Client.java` بازنویسی‌شده (بدون native، بدون شبکه) که هر درخواست را به یک `Client.Dispatcher` قابل‌نصب می‌دهد و در نبودِ هندلر، خطای `TdApi.Error(501, "Not supported by Shad engine: …")` برمی‌گرداند — هیچ پاسخ موفق جعلی ساخته نمی‌شود.
+- `shad-engine/` ماژول جدید = **کل موتور واقعی نسخهٔ ۱.۱۰** (۱۸ فایل، بدون بازنویسی): `shad/**` (`IranLmsShadClient`, `ShadCrypto`, `ShadKeyDerivation`, `ShadTransport`, `ShadService`, `ShadModels`, `ShadErrors`)، `accounts/AccountManager.kt`، `messaging/MessagingRepository.kt`، `data/{AppDatabase,Models}.kt`، `security/{SecureStore,TwoStepVault}.kt`، `core/{DigitNormalizer,PhoneDetector,PreferencesStore,Result,TelegramThemeParser,OpenChatTracker}.kt` + دو فایل جدید `shad/ShadEngineContainer.kt` (همان سیم‌کشی `XArtApp.container` نسخهٔ ۱.۱۰) و `ShadSyncWorker` (همان `SyncWorker` نسخهٔ ۱.۱۰).
+  - تنها تغییر در موتور: `MessagingRepository` به‌جای ارجاع مستقیم به `NotificationHelper`/`MainActivity` از یک اینترفیس `ChatNotifier` استفاده می‌کند که در `app/.../challegram/shad/NotificationHelper.kt` پیاده شده؛ `PreferencesStore.theme` از enum کامپوز ۱.۱۰ به `String` تبدیل شد (رابط کاربری حالا Telegram X است).
+- `vkryl/leveldb/src/main/java/me/vkryl/leveldb/NativeBridge.java`: جایگزین **تمام‌جاوا** برای `db_jni.cpp` با همان امضا و **همان کدگذاری باینری مقادیر** (اعداد little-endian، رشته‌ها UTF-16LE، آرایه‌ها با طول int32) روی یک `TreeMap` پایدار در فایل خصوصی برنامه؛ `leveldbjni.so` دیگر ساخته/بارگذاری نمی‌شود.
+- `app/src/main/java/org/thunderdog/challegram/shad/NotificationHelper.kt`: پل اعلان‌های شاد در سمت اپ (بدون intent به اکتیویتی ناموجود؛ اتصال «تب کردن اعلان → صفحهٔ چت» در گام ۱۳).
+- `.github/workflows/android.yml`: بازنویسی برای گراف TGX (JDK 25، SDK 37، `local.properties` با `app.id=com.xart.sh.manager`، `app.name=xArt Sh`، `tgx.extension=none`)؛ گیت G1.
+
+**حذف‌شده (رابط Compose نسخهٔ ۱.۱۰ از بیلد ۱.۱۱ بیرون رفت؛ در تگ `v1.10` و گیت تاریخچه کامل است):**
+- `app/src/main/java/com/xart/sh/manager/ui/**`، `app/src/main/java/com/xart/sh/manager/tgx/**`، `MainActivity.kt`، `XArtApp.kt`، `app/src/test/**`، `app/src/androidTest/**`، `res`های نسخهٔ ۱.۱۰، `app/build.gradle.kts` نسخهٔ ۱.۱۰، `settings.gradle.kts` نسخهٔ ۱.۱۰،ワークフロー قدیمی.
+
+**ویرایش‌شده — حذف وابستگی‌های بومی/TDLib از گراف بیلد (`app/build.gradle.kts`، `settings.gradle.kts`، `gradle.properties`، `vkryl/leveldb/build.gradle.kts`، `gradle/libs.versions.toml`):**
+- حذف کامل `externalNativeBuild` (CMake/NDK)، `patchJetpackMedia`, `patchOpus`, `generateOpusDnnWeights`, `deflatePrismaGrammars`, `buildLibvpx*`, `buildTlottie*`, `buildFfmpeg*`, `ValidateNativeBuildTask`, `nasm`/`msys2` probing، `validateGitSetup` (LFS `.so`)، شاخهٔ `tdlib/source/td/CMakeLists.txt` و `tdlib/version.txt`.
+- حذف ماژول `:tgcalls` (VoIP؛ شاد API تماس ندارد)، حذف `:vkryl:leveldb` از حالت بومی (اکنون با پل جاوا)، `:extension:none` حفظ شد (پل محلی پوش TGX؛ بدون Firebase/HMS در زمان اجرا).
+- `gradle.properties`: `org.gradle.configuration-cache=false`، `isolated-projects=false`، حافظه 4G (به‌دلیل خطاهای سازگاری با پروژه‌های ایزوله روی این گراف).
+- `vkryl/leveldb/build.gradle.kts`: بدون `externalNativeBuild`.
+- `N.java`: `init()`/`setupLibraries()` دیگر هیچ کتابخانهٔ native بار نمی‌کنند (بدون `System.loadLibrary`)؛ `NLoader.kt` در `sinceMarshmallow` و `preMarshmallow` هم بدون بارگذاری کتابخانه.
+- `app/src/main/kotlin/tgx/player/{VideoDecoderOption,VideoDecoders}.kt` و `tgx/td/data/HlsVideo.kt`: حذف استفاده از `VpxLibrary` (فقط در افزونهٔ پچ‌شدهٔ media3 وجود داشت) → رمزگشای VP9 فقط پلتفرمی.
+- `app/src/sinceLollipop/kotlin/tgx/flavor/ModernFlavor.kt`: `initializeWebRTC()` بی‌اثر شد و import `org.webrtc.ContextUtils` حذف شد (WebRTC بسته‌بندی نمی‌شود).
+
+### ۸.۲ وضعیت وابستگی‌ها پس از اولین کامپایل موفق
+
+| مؤلفه | وضعیت | یادداشت |
+|---|---|---|
+| `:tdlib` (org.drinkless.tdlib) | کامپایل‌شده، `TdApi` کامل، `Client` غیرشبکه‌ای | ۰ متد native، ۰ `.so`؛ فقط سطح API برای کامپایل رابط TGX |
+| `:vkryl:leveldb` | کامپایل‌شده، `NativeBridge` جاوا | بدون `leveldbjni.so`؛ همان کدگذاری داده |
+| `:vkryl:{core,android,td}` | دست‌نخورده از TGX | `vkryl/td` فقط helperهای Kotlin/TdApi (بدون اتصال سرور) — G2 آن را مستند می‌کند |
+| `:extension:none` | دست‌نخورده | پل پوش محلی؛ HMS فقط با `tgx.extension=hms` |
+| `:tgcalls` | **از بیلد خارج** | VoIP غیرفعال (شاد API تماس ندارد) |
+| کتابخانه‌های native (`tdjni`, `tgxjni`, `cryptox`, `sslx`, `leveldbjni`, `tgcallsjni`, `libvpx`, `libopus`, `libffmpeg`) | **ساخته و بارگذاری نمی‌شوند** | G2: ممیزی هر کتابخانه جداگانه ثبت می‌شود |
+| پچ `thirdparty/androidx-media` | **در دسترس نیست** (ساب‌ماژول خالی) | رسانهٔ رسمی `androidx.media3` استفاده می‌شود؛ رمزگشاهای افزونه در دسترس نیستند |
+| Firebase/Google services | بدون فایل کلید واقعی | `hasFirebaseMessaging=false`؛ اعلان‌ها از مسیر شاد (گام ۱۳) |
+| `gradle/libs.versions.toml` | افزوده‌شده aliasهای `kotlin-android` و `kotlin-serialization` | برای `:shad-engine` استفاده نشد (`kotlin-android` با AGP 9 ناسازگار بود → Kotlin درون‌ساخت AGP) |
+
+### ۸.۳ کارهای باقی‌ماندهٔ صادقانه (هنوز انجام نشده)
+
+1. **G1 فقط کامپایل است، نه اجرا.** اجرای واقعی روی دستگاه (G3) هنوز انجام نشده؛ `MainActivity.java`/`BaseApplication.kt` گوگل TGX هنوز به `ShadEngineContainer` وصل نشده‌اند و رابط فعلی هنگام اجرا با `TdApi.Error(501)` روبرو می‌شود (یعنی هنوز هیچ صفحهٔ فعالی وجود ندارد).
+2. **Shad Adapter (گام‌های ۲–۳ طرح)** نوشته نشده: نگاشت ۲۰ RPC شاد روی درخواست‌های TdApi در `Client.Dispatcher`.
+3. **`TdlibOptions` (۸۷۵ خط)** و بخش زیادی از `tgx/td/client/**` گزینه‌های TDlib را به `TdApi.SetOption` می‌فرستند؛ در گام آداپتور باید یا به تنظیمات محلی شاد نگاشت شوند یا صریحاً غیرفعال شوند.
+4. **دارایی‌های native محور** (رمزگشای GIF/Lottie/WebM، `image.c` blur/pin، emoji suggestions، syntax highlight، WebP) با `N.*` native غیرفعال‌اند؛ اگر صفحه‌ای فعال به آن‌ها نیاز دارد باید در G2/G3 تصمیم‌گیری شود (طبق قید کاربر: قابلیت اصلی شاد قربانی نشود).
+5. **بازبینی کدهای مردهٔ TGX** که به سرورهای تلگرام اشاره می‌کنند (مثل `t.me/…`، `telegram.org`, `Test.java`, `ChangeLogList`) — در G6 باید اثبات شود در مسیر اجرایی هیچ درخواستی به سرورهای تلگرام نمی‌رود؛ فعلاً `Client` و TDLib عملیاتی وجود ندارد.
