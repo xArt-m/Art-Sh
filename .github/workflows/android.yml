@@ -10,6 +10,10 @@ on:
         description: "Publish debug APK as a GitHub Release asset"
         type: boolean
         default: false
+      smoke_test:
+        description: "Run the built APK on an Android emulator and commit logcat evidence"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -210,3 +214,100 @@ jobs:
         if: failure()
         run: |
           grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '141,150p' | while IFS= read -r l; do echo "::error::$l"; done || true
+
+  emulator-smoke:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.smoke_test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    env:
+      PACKAGE_ID: com.xart.sh.manager
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download the APK built by the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: xArt-Sh-1.11-debug
+          path: /tmp/apk
+
+      - name: Locate the emulator-arch APK
+        id: pick
+        run: |
+          set -e
+          find /tmp/apk -name '*.apk' -printf '%p %s bytes\n' || true
+          APK="$(find /tmp/apk -name '*.apk' | grep -iE 'x64|x86_64|x86' | head -1)"
+          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' | head -1)"; fi
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "chosen=$APK"
+
+      - name: Enable KVM
+        run: |
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          ls -l /dev/kvm || echo "no /dev/kvm (emulator will be slow)"
+
+      - name: Run the APK on an emulator and capture logcat
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
+          script: |
+            set +e
+            APK="${{ steps.pick.outputs.apk }}"
+            mkdir -p /tmp/evidence
+            echo "apk=$APK" > /tmp/evidence/00-meta.txt
+            echo "commit=$GITHUB_SHA run=$GITHUB_RUN_NUMBER" >> /tmp/evidence/00-meta.txt
+            adb shell getprop ro.build.version.sdk >> /tmp/evidence/00-meta.txt
+            adb shell getprop ro.product.cpu.abilist >> /tmp/evidence/00-meta.txt
+            adb install -r -t "$APK" > /tmp/evidence/03-install.txt 2>&1
+            echo "install exit=$?" >> /tmp/evidence/03-install.txt
+            cat /tmp/evidence/03-install.txt
+            adb logcat -c
+            adb shell am start -W -n "${PACKAGE_ID}/org.thunderdog.challegram.MainActivity" > /tmp/evidence/04-am-start.txt 2>&1
+            echo "am start exit=$?" >> /tmp/evidence/04-am-start.txt
+            cat /tmp/evidence/04-am-start.txt
+            sleep 30
+            echo "---- pid after 30s ----" > /tmp/evidence/05-pid-after-30s.txt
+            adb shell pidof "$PACKAGE_ID" >> /tmp/evidence/05-pid-after-30s.txt 2>&1
+            echo "(no pid above = process GONE = app died)" >> /tmp/evidence/05-pid-after-30s.txt
+            adb logcat -d -v threadtime > /tmp/evidence/06-logcat-full.txt 2>&1
+            grep -nE "FATAL EXCEPTION|AndroidRuntime|Caused by|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|VerifyError|ExceptionInInitializerError|Tracer|ShadBootstrap|ShadAdapter|xart-startup|System\.exit|tgx:" /tmp/evidence/06-logcat-full.txt > /tmp/evidence/07-logcat-relevant.txt 2>/dev/null || true
+            adb shell dumpsys activity activities > /tmp/evidence/08-activities.txt 2>&1 || true
+            adb shell "run-as ${PACKAGE_ID} sh -c 'ls -la files/logs 2>&1; echo ---crash---; cat files/logs/xart-startup-crash.txt 2>&1; echo ---trace---; cat files/logs/xart-startup-trace.txt 2>&1'" > /tmp/evidence/09-app-logs.txt 2>&1 || true
+            echo "== pid =="; cat /tmp/evidence/05-pid-after-30s.txt
+            echo "== relevant logcat =="; head -150 /tmp/evidence/07-logcat-relevant.txt
+
+      - name: Commit evidence to the current branch (docs/ci-evidence)
+        if: always()
+        run: |
+          set -e
+          mkdir -p "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}"
+          cp /tmp/evidence/* "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null || true
+          if [ -f "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt" ]; then
+            tail -c 400000 "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt" > "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-tail.txt" || true
+            rm -f "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/06-logcat-full.txt"
+          fi
+          git config user.email "ci@xart.sh"
+          git config user.name "xArt Sh CI"
+          git add -A docs/ci-evidence
+          git commit -q -m "ci: start-up evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}" || true
+
+      - name: Evidence summary
+        if: always()
+        run: |
+          {
+            echo "## Startup smoke evidence (run ${GITHUB_RUN_NUMBER})"
+            echo '### am start'; echo '```'; cat /tmp/evidence/04-am-start.txt 2>/dev/null || true; echo '```'
+            echo '### process alive after 30s'; echo '```'; cat /tmp/evidence/05-pid-after-30s.txt 2>/dev/null || true; echo '```'
+            echo '### relevant logcat'; echo '```'; head -200 /tmp/evidence/07-logcat-relevant.txt 2>/dev/null || true; echo '```'
+            echo '### app-side startup logs'; echo '```'; cat /tmp/evidence/09-app-logs.txt 2>/dev/null || true; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
