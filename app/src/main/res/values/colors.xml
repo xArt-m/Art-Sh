@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Premium dark palette: deep black / charcoal with silver + Telegram-blue accent -->
-    <color name="xart_bg">#121116</color>
-    <color name="xart_surface">#151A22</color>
-    <color name="xart_surface2">#1C232E</color>
-    <color name="xart_accent">#2AABEE</color>
-    <color name="xart_silver">#C7CEDA</color>
-    <color name="xart_text">#EDF1F7</color>
-    <color name="xart_text2">#8A94A6</color>
-    <color name="xart_own_bubble">#2B5278</color>
-    <color name="xart_other_bubble">#1E2632</color>
-    <color name="xart_online">#4CD964</color>
-    <color name="xart_danger">#FF5C5C</color>
+  <color name="header_light_pressed">#88ffffff</color>
+  <color name="swirl_ridgeColor">#ff000000</color>
+  <color name="swirl_errorColor">#ff000000</color>
+
+  <color name="splash">#FFFFFFFF</color>
+  <color name="navigation_bar">#ff000000</color>
+  <color name="status_bar">#ff346C92</color>
+  <color name="apps_list">#ff222E3C</color>
+
+  <!-- differ in colors/values-v21 -->
 </resources>

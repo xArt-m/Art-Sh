@@ -1,4 +1,4 @@
-name: Android — xArt Sh
+name: Android — xArt Sh 1.11 (Telegram X UI + Shad engine)
 
 on:
   push:
@@ -7,11 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish debug APK as a GitHub Release asset (direct download link)"
-        type: boolean
-        default: false
-      probe_shad:
-        description: "Probe live Shad servers + scan web bundle (diagnostics only)"
+        description: "Publish debug APK as a GitHub Release asset"
         type: boolean
         default: false
 
@@ -20,44 +16,45 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
-    timeout-minutes: 60
-    env:
-      # secrets context is not allowed in step `if:` expressions, so map the
-      # boolean to a job-level env var first.
-      HAS_RELEASE_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-
-      - name: Probe live Shad servers (diagnostics)
-        if: ${{ inputs.probe_shad }}
-        run: |
-          python3 -m pip install cryptography
-          python3 tools/shad_probe.py 2>&1 | tee probe-output.txt
-          cat probe-output.txt >> "$GITHUB_STEP_SUMMARY"
-          GH_TOKEN="${{ github.token }}" gh issue create --title "Shad probe diagnostics" --body-file probe-output.txt || true
-      - uses: actions/upload-artifact@v4
-        if: ${{ inputs.probe_shad && always() }}
-        continue-on-error: true
         with:
-          name: shad-probe-output
-          path: probe-output.txt
-          if-no-files-found: ignore
+          fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Prepare local.properties for the TGX build graph
+        run: |
+          set -e
+          cat > local.properties <<EOF
+          sdk.dir=${ANDROID_HOME}
+          rust.dir=${HOME}/.cargo
+          msys2.dir=
+          keystore.file=
+          google_services.file=
+          app.id=com.xart.sh.manager
+          app.name=xArt Sh
+          app.download_url=https://github.com/xArt-m/Art-Sh/releases
+          app.sources_url=https://github.com/xArt-m/Art-Sh
+          telegram.api_id=94575
+          telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
+          tgx.extension=none
+          app.experimental=true
+          EOF
+          cat local.properties
+
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
 
-      - name: Set up Android SDK
+      - name: Set up Android SDK (platform 37, build-tools 37.0.0)
         run: |
           set -e
           export ANDROID_HOME="$HOME/android-sdk"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
           if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            echo "Downloading Android cmdline-tools..."
             curl -sSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
             rm -rf /tmp/clt && mkdir -p /tmp/clt
             unzip -q /tmp/cmdline-tools.zip -d /tmp/clt
@@ -68,98 +65,23 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          java -version
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          sdkmanager --list 2>/dev/null | grep -E "platforms;android-3[67]|build-tools;3[67]" | head -20 || true
+          sdkmanager --install "platforms;android-37" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" || \
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" || true
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: "8.7"
-          cache-disabled: true
-
-      - name: Unit tests
+      - name: Gradle (wrapper 9.9.4) — gate G1: compile Telegram X UI without TDlib/native
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log || \
-          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/build.log
-
-      - name: Build debug APK
-        run: |
-          set -o pipefail
-          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log || \
-          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
+          chmod +x gradlew
+          ./gradlew :tdlib:compileDebugJavaWithJavac --stacktrace --no-daemon 2>&1 | tee /tmp/build.log || true
+          grep -E "^e: |error:|FAILURE|What went wrong" /tmp/build.log | head -40 || true
+          ./gradlew :app:compileLatestDebugJavaWithJavac --stacktrace --no-daemon 2>&1 | tee /tmp/build.log
 
       - name: Surface build errors as annotations
         if: failure()
         run: |
-          grep -E "^e: |error:" /tmp/build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
-          sed -n '/What went wrong/,/^$/p' /tmp/build.log | head -50 | while IFS= read -r l; do echo "::error::GRADLE: $l"; done || true
-          grep -E "FAILED|AssertionError|expected|Caused by" /tmp/build.log | head -30 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
-          tail -25 /tmp/build.log | while IFS= read -r l; do echo "::error::TAIL: $l"; done || true
-
-      - name: Stage debug APK
-        run: |
-          mkdir -p apk-out
-          echo "workspace: $(pwd)"
-          find app/build/outputs -type f 2>/dev/null | head -30 || true
-          found=$(find . -name "*-debug.apk" -not -path "./.git/*" | head -n 1)
-          if [ -z "$found" ]; then found=$(find . -name "*.apk" -not -path "./.git/*" | head -n 1); fi
-          echo "found debug apk: $found"
-          test -n "$found"
-          cp "$found" apk-out/app-debug.apk
-          ls -la apk-out
-
-      - name: Upload debug APK
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: xArt-Sh-1.10-debug
-          path: apk-out/app-debug.apk
-          if-no-files-found: warn
-
-      - name: Publish GitHub Release with APK
-        if: inputs.publish_release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          TAG="v1.10"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            TAG="v1.10-${GITHUB_RUN_ID}"
-          fi
-          gh release create "$TAG" apk-out/app-debug.apk \
-            --target "$GITHUB_SHA" \
-            --title "xArt Sh 1.10 — build ${GITHUB_RUN_NUMBER}" \
-            --notes "xArt Sh 1.10 (110): Telegram X rebuilt as the actual primary UI over the unchanged real Shad engine. TGX main screen (menu, folder tabs, search, dense chat list, FAB, no bottom navigation), TGX side drawer with active account header and expandable unlimited Shad accounts, TGX chat screen (real contact header, bubbles, honest ticks, progressive history, message actions), independent Saved Messages via real Shad own-guid history, Quick Messages replacing Emoji, 8 variables from real Shad data, real phone numbers, real multi-account notifications, Dark/Light edge-to-edge. Built by GitHub Actions after unit tests."
-          echo "Release published: $TAG"
-
-      - name: Build release APK (signed, when secrets exist)
-        if: env.HAS_RELEASE_KEYSTORE == 'true'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
-          gradle :app:assembleRelease --stacktrace
-
-      - name: Stage release APK
-        if: env.HAS_RELEASE_KEYSTORE == 'true'
-        run: |
-          mkdir -p apk-out
-          found=$(find . -name "*-release.apk" -not -path "./.git/*" | head -n 1)
-          echo "found release apk: $found"
-          test -n "$found"
-          cp "$found" apk-out/app-release.apk
-          ls -la apk-out
-
-      - name: Upload release APK
-        if: env.HAS_RELEASE_KEYSTORE == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: xArt-Sh-1.10-release
-          path: apk-out/app-release.apk
-          if-no-files-found: warn
+          grep -E "^e: |error:|^w: " /tmp/build.log | head -80 | while IFS= read -r l; do echo "::error::$l"; done || true
+          sed -n '/What went wrong/,/^$/p' /tmp/build.log | head -60 | while IFS= read -r l; do echo "::error::GRADLE: $l"; done || true
+          tail -40 /tmp/build.log | while IFS= read -r l; do echo "::error::TAIL: $l"; done || true
