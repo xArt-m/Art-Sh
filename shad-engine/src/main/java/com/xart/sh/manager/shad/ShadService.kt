@@ -36,12 +36,53 @@ interface ShadService {
 
     suspend fun registerDevice(deviceModel: String? = null)
 
-    suspend fun getUserInfo(): ShadUserInfo
+    /**
+     * Own profile when [userGuid] is blank, otherwise the REAL profile of that
+     * user (`getUserInfo` model `{user_guid}`).
+     */
+    suspend fun getUserInfo(userGuid: String = ""): ShadUserInfo
 
     /** Live connectivity check (discovery + one signed round-trip); returns elapsed ms. */
     suspend fun pingServer(): Long
 
     suspend fun getChats(onPage: suspend (List<ShadChatInfo>) -> Unit = {}): List<ShadChatInfo>
+
+    /**
+     * One conversation with its REAL per-account `access[]` and `abs_object`
+     * (`getChatsByID`). Returns null when the server has no such object.
+     */
+    suspend fun getChatInfo(chatGuid: String): ShadChatInfo?
+
+    /**
+     * The REAL per-member default permission list of a group
+     * (`getGroupDefaultAccess` → `access_list`, e.g. `["SendMessages", …]`).
+     * An empty list means the server returned none — it is never filled in.
+     */
+    suspend fun getGroupDefaultAccess(groupGuid: String): List<String>
+
+    /** Real `getGroupInfo` payload (member count, slow mode, description, avatar). */
+    suspend fun getGroupInfo(groupGuid: String): ShadGroupInfo?
+
+    /** Real `getChannelInfo` payload (member count, description, avatar). */
+    suspend fun getChannelInfo(channelGuid: String): ShadGroupInfo?
+
+    /** Real admin list of a group (`getGroupAdminMembers` → `in_chat_members[]`). */
+    suspend fun getGroupAdminMembers(groupGuid: String): List<ShadMemberInfo>
+
+    /** Real member list of a group (`getGroupAllMembers` → `in_chat_members[]`). */
+    suspend fun getGroupAllMembers(groupGuid: String): List<ShadMemberInfo>
+
+    /** Real admin rights of one member (`getGroupAdminAccessList` → `access_list[]`). */
+    suspend fun getGroupAdminAccessList(groupGuid: String, memberGuid: String): List<String>
+
+    /** Real admin list of a channel (`getChannelAdminMembers` → `in_chat_members[]`). */
+    suspend fun getChannelAdminMembers(channelGuid: String): List<ShadMemberInfo>
+
+    /** Real member list of a channel (`getChannelMembers` → `in_chat_members[]`). */
+    suspend fun getChannelAllMembers(channelGuid: String): List<ShadMemberInfo>
+
+    /** Real `getAvatars` list for an object (user / group / channel). */
+    suspend fun getAvatars(objectGuid: String): List<ShadAvatarInfo>
 
     /** One page of the most recently active chats (light foreground poll). */
     suspend fun getChatsFirstPage(): List<ShadChatInfo>
