@@ -1,0 +1,6 @@
+run=174
+commit=68e7b8a1c6bd8356b33f6a1e5c9c99e3a1270381
+TEST-org.thunderdog.challegram.loader.AvatarPhotoPolicyTest.xml: tests=9 skipped=0 failures=0 errors=0
+TEST-org.thunderdog.challegram.loader.ImageFileLocalTest.xml: tests=10 skipped=0 failures=0 errors=0
+TEST-org.thunderdog.challegram.shad.ShadPolicyTest.xml: tests=42 skipped=0 failures=0 errors=0
+TOTAL tests=61 skipped=0 failures=0 errors=0
