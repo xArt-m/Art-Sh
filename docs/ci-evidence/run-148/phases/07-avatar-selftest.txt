@@ -1,0 +1,12 @@
+xArt Sh avatar self-test (build 0.29.3.1840-armeabi-v7a-debug, debug=true)
+PASS minithumbnail(null data) does not throw and is empty
+PASS minithumbnail(empty data) does not throw and is empty
+PASS minithumbnail(null object) does not throw
+PASS null byte[] does not throw
+PASS valid JPEG bytes are kept
+PASS fabricated photo (empty files + null mini) is NOT a photo
+PASS chat without photo -> placeholder
+PASS remote-only photo IS a photo
+PASS minibytes-only photo IS a photo
+FAIL many chats with mixed photo states do not throw
+result: 9/10 passed

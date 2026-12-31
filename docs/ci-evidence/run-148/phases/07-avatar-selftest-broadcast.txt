@@ -1,0 +1,2 @@
+Broadcasting: Intent { act=sh.xart.avatarselftest flg=0x400000 pkg=com.xart.sh.manager }
+Broadcast completed: result=0
