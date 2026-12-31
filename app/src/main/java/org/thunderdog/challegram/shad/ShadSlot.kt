@@ -885,9 +885,14 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             // before answering, so opening a chat always reflects the server's
             // current `access[]` (a group unlocked/locked after the list sync
             // must not keep a stale permission).
-            runCatching { refreshChatInfo(c, acc, guid) }
+            val refreshed = runCatching { refreshChatInfo(c, acc, guid) }.getOrNull()
             emitPeerObjects(chat)
-            completion.complete(buildChat(chat))
+            // A refresh may have brought the REAL `access[]` / group default
+            // rights that were missing during the list sync: republish the
+            // chat's permissions as a real field delta so the composer stops
+            // showing "only admins can write" as soon as the server data is in.
+            publishChat(chat)
+            completion.complete(buildChat(chat, refreshed = refreshed))
         }
         return null
     }
@@ -1176,10 +1181,14 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         emit(TdApi.UpdateChatPosition(chatId, TdApi.ChatPosition(list, order, false, null)))
     }
 
-    private fun buildChat(chat: Chat, markedAsUnread: Boolean = false): TdApi.Chat {
+    private fun buildChat(
+        chat: Chat,
+        markedAsUnread: Boolean = false,
+        refreshed: ShadChatInfo? = null
+    ): TdApi.Chat {
         val isUser = isUserChat(chat)
         val chatId = chatIdFor(chat)
-        val meta = chatInfoCache[chat.shadGuid]
+        val meta = refreshed ?: chatInfoCache[chat.shadGuid]
 
         val tdChat = TdApi.Chat()
         tdChat.id = chatId
