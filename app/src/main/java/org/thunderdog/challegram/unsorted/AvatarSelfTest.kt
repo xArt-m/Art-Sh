@@ -95,6 +95,8 @@ object AvatarSelfTest {
       AvatarPhotoPolicy.hasPhotoFile(info(file(""), file(""), TdApi.Minithumbnail(20, 20, byteArrayOf(1, 2, 3))))
     }
     check("many chats with mixed photo states do not throw") {
+      // The same five states as AvatarPhotoPolicyTest.mixedChatListStatesDoNotThrowOrDropRealPhotos:
+      // fabricated(null mini) / real remote / no photo / fake with empty mini / mini-bytes only.
       val states = arrayOf(
         info(file(""), file(""), TdApi.Minithumbnail(0, 0, null)),
         info(remote(2048), null, null),
@@ -102,16 +104,17 @@ object AvatarSelfTest {
         info(null, null, TdApi.Minithumbnail(1, 1, ByteArray(0))),
         info(null, null, TdApi.Minithumbnail(1, 1, byteArrayOf(9)))
       )
-      var count = 0
+      var localLoadable = 0   // minithumbnail with real bytes -> ImageFileLocal is usable
+      var usablePhoto = 0     // AvatarPhotoPolicy.hasPhotoFile -> a real photo is shown
       for (s in states) {
-        // Construct the ImageFileLocal the same way AvatarReceiver.loadMinithumbnail does.
+        // Construct the ImageFileLocal exactly the way AvatarReceiver.loadMinithumbnail does.
         s?.minithumbnail?.let { m ->
           val local = ImageFileLocal(m)
-          if (!local.isEmpty) count++
+          if (!local.isEmpty) localLoadable++
         }
-        if (AvatarPhotoPolicy.hasPhotoFile(s)) count++
+        if (AvatarPhotoPolicy.hasPhotoFile(s)) usablePhoto++
       }
-      count == 4
+      localLoadable == 1 && usablePhoto == 2
     }
 
     val header = "xArt Sh avatar self-test (build ${BuildConfig.VERSION_NAME}, debug=${BuildConfig.DEBUG})\n"
