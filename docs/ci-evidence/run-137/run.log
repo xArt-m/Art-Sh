@@ -1,0 +1,10 @@
+[test] phase 1: fresh install + cold start
+[test] phase 1 done
+[test] phase 2: force-stop + relaunch
+[test] phase 2 done
+[test] phase 3: background -> foreground
+[test] phase 3 done
+[test] phase 4: rotation
+[test] phase 4 done
+[test] phase 5: app-private logs
+[test] all phases done

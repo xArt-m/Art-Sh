@@ -1,0 +1,2 @@
+63:12-31 01:25:27.130  4498  4498 I tgx     : System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false
+651:12-31 01:25:34.681  4498  4498 I tgx     : System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false

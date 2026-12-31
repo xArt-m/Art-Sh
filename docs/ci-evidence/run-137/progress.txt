@@ -1,0 +1,10 @@
+01:24:02 phase 1: fresh install + cold start
+01:24:45 phase 1 done
+01:24:45 phase 2: force-stop + relaunch
+01:25:11 phase 2 done
+01:25:11 phase 3: background -> foreground
+01:25:26 phase 3 done
+01:25:26 phase 4: rotation
+01:25:41 phase 4 done
+01:25:41 phase 5: app-private logs
+01:25:41 all phases done
