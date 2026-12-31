@@ -410,12 +410,12 @@ class IranLmsShadClient(
         val typed = abs ?: typedList.firstOrNull() ?: JsonObject(emptyMap())
         val all = listOf(c, typed) + typedList + listOfNotNull(meta)
 
-        val guid = strIn(listOf(c, typed, meta), "object_guid", "group_guid", "channel_guid", "user_guid", "guid", "id")
-        val objectType = typed.str("type").ifBlank { strIn(listOf(usr, grp, chn), "type") }
+        val guid = strIn(listOfNotNull(c, typed, meta), "object_guid", "group_guid", "channel_guid", "user_guid", "guid", "id")
+        val objectType = typed.str("type").ifBlank { strIn(listOfNotNull(usr, grp, chn), "type") }
 
-        val firstName = strIn(listOf(typed, usr), "first_name")
-        val lastName = strIn(listOf(typed, usr), "last_name")
-        val titleFromServer = strIn(listOf(typed, grp, chn, meta), "title", "group_title", "channel_title", "name")
+        val firstName = strIn(listOfNotNull(typed, usr), "first_name")
+        val lastName = strIn(listOfNotNull(typed, usr), "last_name")
+        val titleFromServer = strIn(listOfNotNull(typed, grp, chn, meta), "title", "group_title", "channel_title", "name")
         var title = titleFromServer
         if (title.isBlank()) title = "$firstName $lastName".trim()
         // No fabricated title: when the server sent none, the GUID is only a

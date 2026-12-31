@@ -339,7 +339,9 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
                 if (disposed) break
                 try {
                     val svc = c.accountManager.clientFor(account)
-                    val listed = svc.getChats()
+                    // Light foreground poll: only the first (most recently
+                    // active) chats page, never the whole 2000-chat sync.
+                    val listed = svc.getChatsFirstPage()
                     for (info in listed) {
                         if (info.guid.isBlank()) continue
                         val topId = info.lastMessageId
@@ -1982,7 +1984,6 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             ensureBound(c)
             val acc = shadAccountId?.let { accountOf(c, it) } ?: return@launch completion.complete(TdApi.Error(401, "Not authorized"))
             try {
-                if (q.isBig || emoji.isEmpty()) { /* real call still decides */ }
                 c.accountManager.clientFor(acc).sendReaction(guid, serverId, emoji)
                 completion.complete(TdApi.Ok())
             } catch (e: Throwable) {
