@@ -110,7 +110,23 @@ jobs:
           tag="v1.11-build-${GITHUB_RUN_NUMBER}"
           apk="$(find app/build/outputs/apk -name '*.apk' | head -1)"
           echo "APK=$apk"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "xArt Sh $version (Telegram X UI, step 2)" --notes "Automated debug build from $GITHUB_SHA (run $GITHUB_RUN_NUMBER)."
+          NOTES="$(mktemp)"
+          {
+            echo "xArt Sh $version — Telegram X UI on the Shad engine (no TDLib, no native libs)."
+            echo
+            echo "- Commit: \`$GITHUB_SHA\` (run $GITHUB_RUN_NUMBER)"
+            echo
+            echo "## Fixed in this build"
+            echo "- **Start-up crash of build 121/123**: the pure-Java LevelDB bridge shipped in place of \`leveldbjni.so\` resolved the *database* handle before checking \`isBatch\`; \`LevelDB.Editor\` passes the *batch* handle with \`isBatch=true\`, so the very first batched write (\`Settings.trackInstalledApkVersion\`) threw \`AssertionError: Invalid database handle: N\` inside \`Application.onCreate\`."
+            echo "- \`dbBatchClear()\` now only resets the pending batch (applied in \`dbBatchPerform\`), matching \`LevelDB::WriteBatch::Clear\`; invalid batch handles raise instead of being silently ignored."
+            echo "- \`Settings.instance()\` keeps the real constructor failure instead of hiding it behind a bare \`AssertionError\`."
+            echo
+            echo "## On-device verification (CI emulator, API 34 x86_64)"
+            echo "See \`docs/ci-evidence/\` in the repository: fresh install, cold start, force-stop + relaunch, background/foreground, rotation, screenshot + UI hierarchy; no fatal exception in logcat."
+            echo
+            echo "Debug-signed build for testing. Limitations are documented in \`docs/TGX_NATIVE_MIGRATION_PLAN.md\`."
+          } > "$NOTES"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "xArt Sh $version (Telegram X UI, step 2)" --notes-file "$NOTES"
           find app/build/outputs/apk -name '*.apk' -exec gh release upload "$tag" {} --clobber \;
 
       - name: Surface build errors as annotations
