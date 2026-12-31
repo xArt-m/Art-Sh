@@ -610,6 +610,7 @@
   <string name="Link">Link</string>
   <string name="Copy">Copy</string>
   <string name="CopyText">Copy text</string>
+  <string name="CopyX">Copy %1$s</string>
   <string name="CodeBlockTitle">Code</string>
   <string name="CodeLanguage">Language</string>
   <string name="CodeLanguageNone">No language</string>

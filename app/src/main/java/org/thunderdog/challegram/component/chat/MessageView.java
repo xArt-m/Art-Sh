@@ -34,6 +34,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.ContentPreview;
+import org.thunderdog.challegram.shad.ShadPolicy;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGMessageBotInfo;
@@ -88,6 +89,21 @@ import tgx.td.ChatId;
 import tgx.td.Td;
 
 public class MessageView extends SparseDrawableView implements Destroyable, DrawableProvider, MessagesManager.MessageProvider {
+
+  /**
+   * Per-number Copy context-menu items (xArt Sh 1.11). Each carries its own
+   * unique id so MessageOptionsController/MessageOptionsPagerController can
+   * dispatch on `view.getId()` — a tag-based scheme would not survive the
+   * options pager, which sets only the id.
+   */
+  public static final int[] DIGIT_COPY_ITEM_IDS = {
+    R.id.btn_messageCopyDigits1,
+    R.id.btn_messageCopyDigits2,
+    R.id.btn_messageCopyDigits3,
+    R.id.btn_messageCopyDigits4,
+    R.id.btn_messageCopyDigits5
+  };
+  public static final int MAX_DIGIT_COPY_ITEMS = DIGIT_COPY_ITEM_IDS.length;
   private static final int FLAG_USE_COMMON_RECEIVER = 1;
   private static final int FLAG_CAUGHT_CLICK = 1 << 1;
   private static final int FLAG_CAUGHT_MESSAGE_TOUCH = 1 << 2;
@@ -898,6 +914,35 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
         strings.append(R.string.Copy);
       }
       icons.append(R.drawable.baseline_content_copy_24);
+    }
+
+    // Per-number Copy items (xArt Sh 1.11): when the message carries a phone
+    // number / code written with Persian ۰-۹ or Arabic ٠-٩ digits, each REAL
+    // number run gets its own context-menu action that copies it with English
+    // digits. Dispatched purely by the item's unique id (see
+    // MessagesController.newMessageOptionDelegate), never by view tag.
+    if (!isMore && msg.canBeSaved()) {
+      TdApi.FormattedText digitText = TD.canCopyText(newestMessage) ? Td.textOrCaption(content) : null;
+      if (digitText == null && msg instanceof TGMessageText) {
+        digitText = ((TGMessageText) msg).getText();
+      }
+      if (digitText != null && digitText.text != null) {
+        List<ShadPolicy.DigitSpan> spans = ShadPolicy.INSTANCE.findLocalDigitSpans(digitText.text);
+        int added = 0;
+        for (ShadPolicy.DigitSpan span : spans) {
+          if (added >= MAX_DIGIT_COPY_ITEMS) {
+            break;
+          }
+          String shown = span.getDisplay();
+          if (shown == null || shown.trim().isEmpty()) {
+            continue;
+          }
+          ids.append(DIGIT_COPY_ITEM_IDS[added]);
+          strings.append(Lang.getString(R.string.CopyX, shown));
+          icons.append(R.drawable.baseline_content_copy_24);
+          added++;
+        }
+      }
     }
 
     if (!isMore && msg.isTranslated()) {

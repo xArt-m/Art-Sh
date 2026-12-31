@@ -632,16 +632,71 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
 
   private final Set<Long> presentChatIds = new HashSet<>();
 
-  private void addChat (int atIndex, TGChat chat) {
+  /**
+   * xArt Sh 1.11 — idempotent insert.
+   *
+   * The original implementation added the row to `chats` FIRST and only then
+   * checked `presentChatIds`, throwing `IllegalStateException("Chat is already
+   * present in the list")` while the duplicate row was ALREADY in the list —
+   * so a single duplicate update corrupted the adapter permanently (two rows
+   * for one chat, shifted binding positions, later IndexOutOfBounds).
+   *
+   * Now exactly one row per chat id can exist:
+   *  - id not present      → insert at `atIndex` (the normal path);
+   *  - id already present  → the existing row is moved to the new index (its
+   *                          position changed) and the duplicate is dropped.
+   * No exception is thrown, the list stays consistent, and callers can rely on
+   * one TGChat per chat id.
+   *
+   * @return the index the chat occupies after the call, or -1 when the chat is
+   *         an archive placeholder (not tracked in presentChatIds).
+   */
+  private int addChat (int atIndex, TGChat chat) {
     Long id = chat.getChatId();
-    if (atIndex == -1) {
-      chats.add(chat);
-    } else {
-      chats.add(atIndex, chat);
+    int existing = id != null && id != 0 ? indexOfChat(id) : -1;
+    if (existing != -1) {
+      TGChat present = chats.get(existing);
+      if (atIndex == -1) {
+        // No position given: keep the existing row where it is.
+        presentChatIds.add(id);
+        return existing;
+      }
+      int target = atIndex;
+      if (target > chats.size()) {
+        target = chats.size();
+      }
+      if (target == existing || target == existing + 1) {
+        // Same slot (or "insert after itself"): nothing to move.
+        presentChatIds.add(id);
+        return existing;
+      }
+      // Drop the duplicate row and place it at the requested index.
+      chats.remove(existing);
+      if (target > existing) {
+        target--;
+      }
+      if (target < 0) {
+        target = 0;
+      }
+      if (target > chats.size()) {
+        target = chats.size();
+      }
+      chats.add(target, present);
+      presentChatIds.add(id);
+      return target;
     }
-    if (!presentChatIds.add(id)) {
-      throw new IllegalStateException("Chat is already present in the list");
+    int insert = atIndex == -1 ? chats.size() : atIndex;
+    if (insert < 0) {
+      insert = 0;
     }
+    if (insert > chats.size()) {
+      insert = chats.size();
+    }
+    chats.add(insert, chat);
+    if (id != null) {
+      presentChatIds.add(id);
+    }
+    return insert;
   }
 
   private TGChat removeChat (int fromIndex) {
@@ -655,8 +710,14 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
   }
 
   public int removeChatById (TdApi.Chat chat, int fromIndex, Tdlib.ChatChange changeInfo) {
+    // `fromIndex == -1` means "not in the list". The original code added the
+    // archive offset BEFORE the -1 check, so with an archive row present it
+    // silently removed index 0 (the archive placeholder) instead of no-oping.
+    if (fromIndex < 0) {
+      return 0;
+    }
     final int chatIndex = hasArchive ? fromIndex + 1 : fromIndex;
-    if (chatIndex != -1) {
+    if (chatIndex >= 0 && chatIndex < chats.size()) {
       TGChat removedChat = removeChat(chatIndex);
       if (removedChat.getChatId() != chat.id)
         throw new IllegalStateException();
@@ -713,8 +774,24 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
     int index = hasArchive ? atIndex + 1 : atIndex;
     newChat.makeMeasures();
     int flags = changeInfo.metadataChanged() ? ORDER_INVALIDATE_DECORATIONS : 0;
-    addChat(index, newChat);
-    notifyChatAppeared(-1, getItemPositionByChatIndex(index));
+    int existing = indexOfChat(chat.id);
+    int placed = addChat(index, newChat);
+    if (placed < 0) {
+      placed = index;
+    }
+    if (existing != -1) {
+      // The chat was ALREADY in the list (duplicate onChatAdded from the
+      // source): this is a move/refresh, not an insertion — so notify a move
+      // (or nothing) instead of inserting a second row.
+      if (placed != existing) {
+        notifyItemMoved(getItemPositionByChatIndex(existing), getItemPositionByChatIndex(placed));
+        notifyItemChanged(getItemPositionByChatIndex(placed));
+      } else {
+        notifyItemChanged(getItemPositionByChatIndex(placed));
+      }
+    } else {
+      notifyChatAppeared(-1, getItemPositionByChatIndex(placed));
+    }
     notifyItemChanged(getInfoItemPosition());
     context.checkListState();
     return flags;

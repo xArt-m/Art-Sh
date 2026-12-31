@@ -21,6 +21,8 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.data.TD;
 
+import tgx.td.Td;
+
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
@@ -399,11 +401,60 @@ public final class TdlibChatList implements Comparator<TdlibChatList.Entry> {
 
   @TdlibThread
   void onUpdateNewChat (TdApi.Chat chat) {
-    if (chat.positions != null) {
-      TdApi.ChatPosition position = ChatPosition.findPosition(chat, chatList());
-      if (position != null && position.order != 0) {
-        addChatToList(new Entry(chat, chatList(), position), new Tdlib.ChatChange(position, 0));
-      }
+    if (chat.positions == null) {
+      return;
+    }
+    TdApi.ChatPosition position = ChatPosition.findPosition(chat, chatList());
+    if (position == null || position.order == 0) {
+      return;
+    }
+    // xArt Sh 1.11: a chat id may appear only ONCE in a chat list. TDLib's
+    // original code called addChatToList() unconditionally, so a repeated
+    // UpdateNewChat for an already-present chat either threw from
+    // addChatToList() (same order) or inserted a SECOND entry for the same
+    // chat id (changed order) whose onChatAdded then crashed
+    // ChatsAdapter.addChat ("Chat is already present in the list").
+    // A repeated UpdateNewChat is now an in-place refresh of the existing
+    // entry: it is rebuilt from the new chat object and only moved when its
+    // order really changed.
+    upsertEntry(chat, position, null);
+  }
+
+  /**
+   * Inserts [chat] with [position] into this list, or — when the chat id is
+   * already present — replaces that single entry in place. Exactly one entry
+   * per chat id can ever exist here.
+   */
+  @TdlibThread
+  private void upsertEntry (TdApi.Chat chat, TdApi.ChatPosition position, @Nullable Tdlib.ChatChange addedChange) {
+    tdlib.ensureTdlibThread();
+    final Entry updated = new Entry(chat, chatList(), position);
+    final int prevIndex = indexOfEntry(chat.id);
+    if (prevIndex == -1) {
+      addChatToList(updated, addedChange != null ? addedChange : new Tdlib.ChatChange(position, 0));
+      return;
+    }
+    int flags = 0;
+    final Entry existing = list.get(prevIndex);
+    if (existing.effectivePosition.order != position.order)
+      flags |= Tdlib.ChatChange.ORDER;
+    if (!Td.equalsTo(existing.effectivePosition.source, position.source))
+      flags |= Tdlib.ChatChange.SOURCE;
+    if (existing.effectivePosition.isPinned != position.isPinned)
+      flags |= Tdlib.ChatChange.PIN_STATE;
+    final int newIndex;
+    synchronized (list) {
+      list.remove(prevIndex);
+      int atIndex = Collections.binarySearch(list, updated, this);
+      atIndex = atIndex < 0 ? atIndex * -1 - 1 : atIndex;
+      list.add(atIndex, updated);
+      newIndex = atIndex;
+    }
+    Tdlib.ChatChange change = new Tdlib.ChatChange(position, flags);
+    if (newIndex != prevIndex) {
+      tdlib.listeners().updateChatMoved(this, updated.chat, prevIndex, newIndex, change);
+    } else if (flags != 0) {
+      tdlib.listeners().updateChatChanged(this, updated.chat, prevIndex, change);
     }
   }
 
@@ -413,7 +464,7 @@ public final class TdlibChatList implements Comparator<TdlibChatList.Entry> {
     int prevIndex = indexOfEntry(chat.id);
     if (prevIndex == -1) {
       if (position.order != 0) {
-        addChatToList(new Entry(chat, chatList(), position), changeInfo);
+        upsertEntry(chat, position, changeInfo);
       }
     } else if (position.order == 0) {
       removeChatFromList(prevIndex, changeInfo);
@@ -503,12 +554,23 @@ public final class TdlibChatList implements Comparator<TdlibChatList.Entry> {
 
   private void addChatToList (Entry entry, Tdlib.ChatChange changeInfo) {
     tdlib.ensureTdlibThread();
+    if (indexOfEntry(entry.chat.id) != -1) {
+      // A chat id is already present: never add a second entry. Refresh the
+      // existing one in place so no duplicate onChatAdded can reach the UI.
+      upsertEntry(entry.chat, entry.effectivePosition, changeInfo);
+      return;
+    }
     int atIndex;
     synchronized (list) {
       atIndex = Collections.binarySearch(this.list, entry, this);
-      if (atIndex >= 0)
-        throw new IllegalStateException();
-      atIndex = atIndex * -1 - 1;
+      if (atIndex >= 0) {
+        // The comparator matched an existing entry with the same order and a
+        // different chat id (should not happen): insert right after it to
+        // keep the list sorted instead of throwing.
+        atIndex = atIndex + 1;
+      } else {
+        atIndex = atIndex * -1 - 1;
+      }
       list.add(atIndex, entry);
     }
     for (RunnableData<TdApi.Chat> perChatCallback : perChatCallbacks) {

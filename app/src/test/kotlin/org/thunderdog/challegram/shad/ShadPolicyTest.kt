@@ -282,4 +282,143 @@ class ShadPolicyTest {
         assertEquals((now - 365 * 86400).toInt(), ShadPolicy.approximateWasOnline("LongAgo", now))
         assertEquals(0, ShadPolicy.approximateWasOnline("Unknown", now))
     }
+
+    // ---------------- display identity (stage-3 section 4) ----------------
+
+    @Test
+    fun displayName_usesServerFirstAndLastName() {
+        assertEquals("Ali Rezaei", ShadPolicy.displayName("Ali", "Rezaei", "ali_r"))
+    }
+
+    @Test
+    fun displayName_neverFabricatesWhenServerSendsNothing() {
+        assertEquals("", ShadPolicy.displayName("", "", ""))
+        assertEquals("", ShadPolicy.displayName("   ", "  ", ""))
+    }
+
+    @Test
+    fun displayName_fallsBackToUsernameOnlyWhenNoName() {
+        assertEquals("@ali_r", ShadPolicy.displayName("", "", "ali_r"))
+        assertEquals("@ali_r", ShadPolicy.displayName("", "", "@ali_r"))
+    }
+
+    // ---------------- last seen / online (stage-3 section 2) ----------------
+
+    @Test
+    fun status_exactWithinWindow_isOnline() {
+        val now = 1_700_000_000L
+        val exact = now - 30
+        val st = ShadPolicy.userStatus(now, "Exact", exact, 0, "")
+        assertTrue(st is TdApi.UserStatusOnline)
+        assertEquals((exact + ShadPolicy.ONLINE_WINDOW).toInt(), (st as TdApi.UserStatusOnline).expires)
+        assertTrue(ShadPolicy.isOnline(st))
+    }
+
+    @Test
+    fun status_exactOlderThanWindow_isOfflineWithRealTimestamp() {
+        val now = 1_700_000_000L
+        val then = now - 3600
+        val st = ShadPolicy.userStatus(now, "Exact", then, 0, "")
+        assertTrue(st is TdApi.UserStatusOffline)
+        assertEquals(then.toInt(), (st as TdApi.UserStatusOffline).wasOnline)
+        assertFalse("an offline user is never reported online", ShadPolicy.isOnline(st))
+    }
+
+    @Test
+    fun status_nothingFromServer_isEmptyNeverOnline() {
+        val st = ShadPolicy.userStatus(1_700_000_000L, "", 0, 0, "")
+        assertTrue(st is TdApi.UserStatusEmpty)
+        assertFalse(ShadPolicy.isOnline(st))
+    }
+
+    @Test
+    fun status_approximate_mapsToCoarseBucketOnly() {
+        val now = 1_700_000_000L
+        assertTrue(ShadPolicy.userStatus(now, "Approximate", 0, 0, "Recently") is TdApi.UserStatusRecently)
+        assertTrue(ShadPolicy.userStatus(now, "Approximate", 0, 0, "WeekAgo") is TdApi.UserStatusLastWeek)
+        assertTrue(ShadPolicy.userStatus(now, "Approximate", 0, 0, "MonthAgo") is TdApi.UserStatusLastMonth)
+        assertTrue(ShadPolicy.userStatus(now, "Approximate", 0, 0, "Unknown") is TdApi.UserStatusEmpty)
+    }
+
+    // ---------------- history paging (stage-3 section 3) ----------------
+
+    @Test
+    fun history_newestPage_hasNoCursor() {
+        val r = ShadPolicy.historyRequest(0L, null, 0, 50)!!
+        assertEquals("", r.maxId)
+        assertEquals(50, r.limit)
+        assertFalse(r.onlyNewerThanAnchor)
+    }
+
+    @Test
+    fun history_scrollUp_usesRealMaxIdOfAnchor() {
+        val r = ShadPolicy.historyRequest(123L, "server-abc", 0, 50)!!
+        assertEquals("server-abc", r.maxId)
+        assertEquals(50, r.limit)
+    }
+
+    @Test
+    fun history_cursorWithoutServerId_isNullNotWrongWindow() {
+        assertNull(ShadPolicy.historyRequest(123L, null, 0, 50))
+        assertNull(ShadPolicy.historyRequest(123L, "  ", 0, 50))
+    }
+
+    @Test
+    fun history_negativeOffset_includesAnchor() {
+        val r = ShadPolicy.historyRequest(123L, "srv", -20, 50)!!
+        assertEquals("srv", r.maxId)
+        assertTrue(r.includeAnchor)
+        assertTrue(r.limit <= 100)
+    }
+
+    @Test
+    fun history_positiveOffset_filtersNewerLocally() {
+        val r = ShadPolicy.historyRequest(123L, "srv", 10, 20)!!
+        assertEquals("", r.maxId)
+        assertTrue(r.onlyNewerThanAnchor)
+        assertEquals(30, r.limit)
+    }
+
+    // ---------------- digit normalization (stage-3 section 5) ----------------
+
+    @Test
+    fun digits_persianToAscii() {
+        assertEquals("09123456789", ShadPolicy.normalizeDigits("۰۹۱۲۳۴۵۶۷۸۹"))
+        assertEquals("12345", ShadPolicy.normalizeDigits("١٢٣٤٥"))
+    }
+
+    @Test
+    fun display_leavesUrlsAndMentionsUntouched() {
+        val url = "https://example.com/۱۲۳"
+        assertEquals(url, ShadPolicy.normalizeDisplay(url))
+        assertEquals("@کاربر۱۲۳", ShadPolicy.normalizeDisplay("@کاربر۱۲۳"))
+    }
+
+    @Test
+    fun display_normalizesPhoneInProseOnly() {
+        assertEquals("تماس 09123456789", ShadPolicy.normalizeDisplay("تماس ۰۹۱۲۳۴۵۶۷۸۹"))
+    }
+
+    @Test
+    fun copy_matchesDisplay() {
+        assertEquals(
+            ShadPolicy.normalizeDisplay("کد ۱۲۳۴"),
+            ShadPolicy.normalizeForCopy("کد ۱۲۳۴")
+        )
+    }
+
+    @Test
+    fun findSpans_findsPhoneAndCodeSeparately() {
+        val spans = ShadPolicy.findLocalDigitSpans("شماره ۰۹۱۲۳۴۵۶۷۸۹ و کد ۱۲۳۴")
+        assertEquals(2, spans.size)
+        assertEquals("09123456789", spans[0].copy)
+        assertEquals("1234", spans[1].copy)
+        // offsets address the ORIGINAL string
+        assertEquals("۰۹۱۲۳۴۵۶۷۸۹", "شماره ۰۹۱۲۳۴۵۶۷۸۹ و کد ۱۲۳۴".substring(spans[0].start, spans[0].end))
+    }
+
+    @Test
+    fun findSpans_noneWhenNoLocalDigits() {
+        assertTrue(ShadPolicy.findLocalDigitSpans("hello 1234").isEmpty())
+    }
 }

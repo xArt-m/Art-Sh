@@ -5346,7 +5346,55 @@ public class TD {
 
   public static CharSequence toCopyText (TdApi.FormattedText text) {
     // Not a SpannableString, which goes over all of its spans to find one
-    return toSpanned(text, TextEntityOption.ALLOW_INTERNAL, true);
+    CharSequence result = toSpanned(text, TextEntityOption.ALLOW_INTERNAL, true);
+    // xArt Sh 1.11 (copy/display digit layer): Persian ۰-۹ and Arabic ٠-٩
+    // digits reach the clipboard as English 0-9. The mapping is 1:1 per
+    // character, so every span range stays valid, and URL / mention / path
+    // tokens are left exactly as written (see ShadPolicy.normalizeForCopy).
+    return normalizeDigitsForCopy(result);
+  }
+
+  /**
+   * Applies the Shad digit display/copy layer to a CharSequence, keeping all
+   * spans intact (1 char → 1 char). Returns the input untouched when it holds
+   * no Persian/Arabic digit.
+   */
+  public static CharSequence normalizeDigitsForCopy (CharSequence text) {
+    if (text == null || text.length() == 0) {
+      return text;
+    }
+    // Fast bail-out: only Spannable/plain text that actually carries a local digit
+    // costs a normalization pass.
+    String plain = text instanceof Spanned ? null : text.toString();
+    if (plain != null) {
+      String normalized = org.thunderdog.challegram.shad.ShadPolicy.INSTANCE.normalizeForCopy(plain);
+      return normalized.equals(plain) ? text : normalized;
+    }
+    Spanned spanned = (Spanned) text;
+    boolean changed = false;
+    StringBuilder b = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      char a = org.thunderdog.challegram.shad.ShadPolicy.INSTANCE.asciiDigit(c);
+      if (a != c) {
+        changed = true;
+      }
+      b.append(a);
+    }
+    if (!changed) {
+      return text;
+    }
+    SpannableStringBuilder builder = new SpannableStringBuilder(b);
+    Object[] spans = spanned.getSpans(0, text.length(), Object.class);
+    for (Object span : spans) {
+      int start = spanned.getSpanStart(span);
+      int end = spanned.getSpanEnd(span);
+      int flags = spanned.getSpanFlags(span);
+      if (start >= 0 && end >= start && end <= b.length()) {
+        builder.setSpan(span, start, end, flags);
+      }
+    }
+    return builder;
   }
 
   public static CharSequence toCopyText (String text, TdApi.TextEntityType type) {

@@ -87,7 +87,14 @@ interface ShadService {
     /** One page of the most recently active chats (light foreground poll). */
     suspend fun getChatsFirstPage(): List<ShadChatInfo>
 
-    suspend fun getMessages(chatGuid: String, limit: Int = 50): List<ShadMessageInfo>
+    /**
+     * Real message page.
+     *
+     * @param maxId when non-blank, Shad returns messages OLDER than this real
+     *              server message id (the `getMessages(max_id)` cursor) — this
+     *              is the only way to page backwards through history.
+     */
+    suspend fun getMessages(chatGuid: String, limit: Int = 50, maxId: String = ""): List<ShadMessageInfo>
 
     suspend fun getChatUpdates(state: Long = 0): Pair<List<ShadChatInfo>, Long>
 

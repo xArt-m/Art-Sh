@@ -141,6 +141,7 @@ import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGMessageBotInfo;
 import org.thunderdog.challegram.data.TGMessageLocation;
 import org.thunderdog.challegram.data.TGMessageMedia;
+import org.thunderdog.challegram.data.TGMessageText;
 import org.thunderdog.challegram.data.TGMessageSticker;
 import org.thunderdog.challegram.data.TGSwitchInline;
 import org.thunderdog.challegram.data.TGUser;
@@ -5596,6 +5597,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // test
 
+  /** Index of the per-number Copy item for this option id, or -1. */
+  private static int digitCopyIndex (int optionId) {
+    int[] items = MessageView.DIGIT_COPY_ITEM_IDS;
+    for (int i = 0; i < items.length; i++) {
+      if (items[i] == optionId) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   private OptionDelegate newMessageOptionDelegate (final MessageContext context) {
     return newMessageOptionDelegate(context.message, context.messageSender, context.tag);
   }
@@ -5824,6 +5836,39 @@ public class MessagesController extends ViewController<MessagesController.Argume
         return true;
       } else if (id == R.id.btn_messageReplyWithDice) {
         sendDice(itemView, ((TdApi.MessageDice) selectedMessage.getMessage().content).emoji);
+        return true;
+      } else if (digitCopyIndex(id) != -1) {
+        // Per-number Copy (xArt Sh 1.11): the clicked item carries the index of
+        // the real digit run in the message text; the run is copied with
+        // English digits. Never sends or mutates anything.
+        if (!selectedMessage.canBeSaved()) {
+          context().tooltipManager().builder(itemView).show(tdlib, R.string.ChannelNoCopy).hideDelayed();
+          return false;
+        }
+        int index = digitCopyIndex(id);
+        TdApi.FormattedText digitText = null;
+        TdApi.Message digitMessage = null;
+        if (selectedMessage instanceof TGMessageMedia) {
+          long messageId = ((TGMessageMedia) selectedMessage).getCaptionMessageId();
+          digitMessage = selectedMessage.getMessage(messageId);
+        }
+        if (digitMessage == null) {
+          digitMessage = selectedMessage.getNewestMessage();
+        }
+        if (digitMessage != null && TD.canCopyText(digitMessage)) {
+          digitText = Td.textOrCaption(digitMessage.content);
+        }
+        if (digitText == null && selectedMessage instanceof TGMessageText) {
+          digitText = ((TGMessageText) selectedMessage).getText();
+        }
+        if (digitText != null && digitText.text != null) {
+          java.util.List<org.thunderdog.challegram.shad.ShadPolicy.DigitSpan> spans =
+            org.thunderdog.challegram.shad.ShadPolicy.INSTANCE.findLocalDigitSpans(digitText.text);
+          if (index >= 0 && index < spans.size()) {
+            UI.copyText(spans.get(index).getCopy(), R.string.CopiedText);
+            return true;
+          }
+        }
         return true;
       } else if (id == R.id.btn_copyTranslation || id == R.id.btn_messageCopy) {
         if (!selectedMessage.canBeSaved()) {

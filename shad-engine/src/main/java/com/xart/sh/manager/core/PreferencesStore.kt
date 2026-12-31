@@ -31,6 +31,56 @@ class PreferencesStore(private val context: Context) {
         val PHONE_SOURCE = stringPreferencesKey("phone_variable_source")
         val NOTIFICATION_VIBRATION = booleanPreferencesKey("notification_vibration")
         val NOTIFICATION_SOUND = booleanPreferencesKey("notification_sound")
+        /** Real dedup ledger: `accountId|chatGuid|messageId` → notified timestamp. */
+        val NOTIFIED_MESSAGES = stringPreferencesKey("notified_messages")
+    }
+
+    /**
+     * The real notification dedup ledger: one entry per message already
+     * announced, keyed by `accountId|chatGuid|messageId` so the same message
+     * can never produce two notifications across syncs, worker re-runs,
+     * reconnects or an app restart. Stored as newline-separated
+     * `key=epochMillis` lines, capped to the newest [MAX_NOTIFIED] entries.
+     */
+    private suspend fun readNotified(): LinkedHashMap<String, Long> {
+        val raw = context.prefs.data.first()[Keys.NOTIFIED_MESSAGES] ?: ""
+        val out = LinkedHashMap<String, Long>()
+        for (line in raw.split('\n')) {
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val ts = line.substring(eq + 1).toLongOrNull() ?: continue
+            out[line.substring(0, eq)] = ts
+        }
+        return out
+    }
+
+    /** True exactly once per `account|chat|message` key; records it as notified. */
+    suspend fun claimNotification(accountId: String, chatGuid: String, messageId: String): Boolean {
+        if (messageId.isBlank()) return false
+        val key = keyOf(accountId, chatGuid, messageId)
+        val ledger = readNotified()
+        if (ledger.containsKey(key)) return false
+        ledger[key] = System.currentTimeMillis()
+        // Keep the ledger bounded so DataStore never grows without limit.
+        while (ledger.size > MAX_NOTIFIED) {
+            ledger.remove(ledger.keys.first())
+        }
+        val encoded = ledger.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        runCatching { context.prefs.edit { it[Keys.NOTIFIED_MESSAGES] = encoded } }
+        return true
+    }
+
+    /** Forgets the dedup ledger (e.g. after the user clears all notifications). */
+    suspend fun clearNotified() {
+        runCatching { context.prefs.edit { it[Keys.NOTIFIED_MESSAGES] = "" } }
+    }
+
+    private fun keyOf(accountId: String, chatGuid: String, messageId: String): String =
+        "$accountId|$chatGuid|$messageId"
+
+    companion object {
+        /** Hard cap of remembered notified messages. */
+        const val MAX_NOTIFIED = 400
     }
 
     private fun accountNotificationKey(accountId: String) =

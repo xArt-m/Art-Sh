@@ -120,6 +120,35 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     private val chatInfoCache = ConcurrentHashMap<String, ShadChatInfo>()
     private val adminCache = ConcurrentHashMap<String, List<String>>()
 
+    /**
+     * Chat ids already announced to Telegram X with `UpdateNewChat`.
+     *
+     * xArt Sh 1.11 (chat-stability fix): `UpdateNewChat` means "this chat is
+     * NEW" to TDLib. Emitting it again for a chat that is already in the list
+     * made `TdlibChatList` insert a second entry for the same chat id, whose
+     * `onChatAdded` then crashed `ChatsAdapter.addChat` with
+     * "Chat is already present in the list". A chat is therefore announced
+     * EXACTLY ONCE per slot/account; every later refresh is published as the
+     * real TDLib field update (`UpdateChatTitle`, `UpdateChatPhoto`,
+     * `UpdateChatPermissions`, `UpdateChatLastMessage`, `UpdateChatPosition`).
+     */
+    private val publishedChats = ConcurrentHashMap.newKeySet<Long>()
+
+    /** Last published snapshot per chat id, for real field-delta updates. */
+    private val publishedChatState = ConcurrentHashMap<Long, PublishedChat>()
+
+    /** The subset of a `TdApi.Chat` we compare to decide which delta to emit. */
+    private data class PublishedChat(
+        val title: String,
+        val photoKey: String,
+        val permissions: String,
+        /** Real ordering key (`ChatPosition.order`). */
+        val order: Long,
+        /** 0 = main list, 1 = archive. */
+        val listKind: Int,
+        val unreadCount: Int
+    )
+
     fun dispose() {
         disposed = true
         receivePolling = false
@@ -130,6 +159,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         chatAccessCache.clear()
         chatInfoCache.clear()
         adminCache.clear()
+        publishedChats.clear()
+        publishedChatState.clear()
     }
 
     // ------------------------------------------------------------------
@@ -191,7 +222,23 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             is TdApi.SearchChats -> onSearchChats(query)
             is TdApi.SearchPublicChat -> TdApi.Error(404, "Usernames are not supported by Shad")
             is TdApi.CreatePrivateChat -> onCreatePrivateChat(c, query, completion)
-            is TdApi.OpenChat, is TdApi.CloseChat -> TdApi.Ok()
+            is TdApi.OpenChat -> {
+                // Tell the engine which chat is on screen so a background sync
+                // never posts a notification for the conversation the user is
+                // already reading (OpenChatTracker is the engine's own hook).
+                ids.guidForChat(query.chatId)?.let { guid ->
+                    com.xart.sh.manager.core.OpenChatTracker.openChatId = "${shadAccountId ?: ""}:$guid"
+                }
+                TdApi.Ok()
+            }
+            is TdApi.CloseChat -> {
+                val open = com.xart.sh.manager.core.OpenChatTracker.openChatId
+                val guid = ids.guidForChat(query.chatId)
+                if (guid != null && open == "${shadAccountId ?: ""}:$guid") {
+                    com.xart.sh.manager.core.OpenChatTracker.openChatId = null
+                }
+                TdApi.Ok()
+            }
             is TdApi.ToggleChatIsMarkedAsUnread -> onToggleUnread(c, query, completion)
             is TdApi.ToggleChatIsPinned -> TdApi.Error(501, "Pinning is not supported by Shad")
 
@@ -252,6 +299,10 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
      */
     private fun onSetParameters(q: TdApi.SetTdlibParameters): TdApi.Object? {
         adapter.tgxAccountIdFromDirectory(q.databaseDirectory)?.let { tgxAccountId = it }
+        // A new Tdlib client starts with an EMPTY chat list: forget what was
+        // announced so the next sync publishes every chat with UpdateNewChat.
+        publishedChats.clear()
+        publishedChatState.clear()
         // Telegram X never calls GetAuthorizationState: it waits for the
         // UpdateAuthorizationState pushed by TDLib right after
         // SetTdlibParameters. Emit it from the slot's IO scope (never inline,
@@ -391,7 +442,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             if (info.accessKnown && info.access.isNotEmpty()) chatAccessCache[guid] = info.access
             chatIdMap[localId] = created
             emitPeerObjects(created)
-            emit(TdApi.UpdateNewChat(buildChat(created)))
+            // A brand-new chat: announced exactly once through publishChat.
+            publishChat(created)
             chat = created
         } else {
             chatInfoCache[guid] = info
@@ -445,13 +497,9 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             unreadCount = info.unreadCount
         )
         chatIdMap[updated.id] = updated
-        val list: TdApi.ChatList = if (updated.archive != 0) TdApi.ChatListArchive() else TdApi.ChatListMain()
-        emit(TdApi.UpdateChatLastMessage(
-            chatId,
-            lastMessagePreview(updated, chatId),
-            arrayOf(TdApi.ChatPosition(list, updated.lastMessageAt.coerceAtLeast(1L), false, null))
-        ))
-        emitChatPosition(updated)
+        // One chat is announced at most once; the rest of this change is a
+        // real field delta (last message + order), never a second UpdateNewChat.
+        publishChat(updated)
     }
 
     // ---------------- phone / code / password ----------------
@@ -568,6 +616,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             chatIdMap.clear()
             loadedHistory.clear()
             messageGuidById.clear()
+            publishedChats.clear()
+            publishedChatState.clear()
             setAuth(TdApi.AuthorizationStateClosed())
             completion.complete(TdApi.Ok())
         }
@@ -575,6 +625,12 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     }
 
     private fun onClose(completion: Client.Completion): TdApi.Object? {
+        // A new Tdlib client starts with an empty chat list, so the next
+        // session must announce every chat again with UpdateNewChat. Clearing
+        // the publish bookkeeping here keeps the "announced exactly once per
+        // client" contract true across a close/reopen (Tdlib.newClient).
+        publishedChats.clear()
+        publishedChatState.clear()
         setAuth(TdApi.AuthorizationStateClosed())
         completion.complete(TdApi.Ok())
         return null
@@ -613,9 +669,14 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             if (guid.isNotBlank()) meGuid = guid
             val uid = if (guid.isNotBlank()) ids.userIdFor(guid) else ids.userIdFor("me:" + acc.id)
             meUserId = uid
+            val meName = ShadPolicy.displayName(
+                info?.firstName ?: "",
+                info?.lastName ?: "",
+                info?.username?.takeIf { it.isNotBlank() } ?: acc.username
+            )
             val me = buildUser(
                 userId = uid,
-                firstName = info?.firstName?.takeIf { it.isNotBlank() } ?: acc.displayName,
+                firstName = meName.ifBlank { acc.displayName },
                 lastName = info?.lastName ?: "",
                 username = info?.username?.takeIf { it.isNotBlank() } ?: acc.username,
                 phone = info?.phone?.takeIf { it.isNotBlank() } ?: acc.phone,
@@ -623,6 +684,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
                 status = userStatusFrom(info)
             )
             emit(TdApi.UpdateUser(me))
+            emit(TdApi.UpdateUserStatus(uid, me.status))
             emit(TdApi.UpdateOption("my_id", TdApi.OptionValueInteger(me.id)))
             emit(TdApi.UpdateOption("version", TdApi.OptionValueString("xart-shad-1.11")))
             emit(TdApi.UpdateOption("commit_hash", TdApi.OptionValueString("shad-adapter")))
@@ -654,19 +716,32 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
      */
     private fun userStatusFrom(info: ShadUserInfo?): TdApi.UserStatus {
         if (info == null) return TdApi.UserStatusEmpty()
-        val nowSec = System.currentTimeMillis() / 1000L
-        val exact = if (info.onlineTimeType.equals("Exact", true)) info.onlineTimeExact else 0L
-        val last = if (exact > 0) exact else info.lastOnline
-        if (info.onlineTimeType.equals("Exact", true) && last > 0 && nowSec - last <= ONLINE_WINDOW_SECONDS) {
-            return TdApi.UserStatusOnline((last + ONLINE_WINDOW_SECONDS).toInt())
-        }
-        val wasOnline = when {
-            last > 0 -> last.toInt()
-            info.onlineTimeType.equals("Approximate", true) -> approximateWasOnline(info.onlineTimeApproximate, nowSec)
-            else -> 0
-        }
-        if (wasOnline > 0) return TdApi.UserStatusOffline(wasOnline)
-        return TdApi.UserStatusEmpty()
+        // Single source of truth: ShadPolicy.userStatus (unit-tested).
+        // Exact + fresh → Online(expires); Exact older → Offline(exact);
+        // Approximate → Recently/LastWeek/LastMonth; nothing → Empty.
+        return ShadPolicy.userStatus(
+            nowSec = System.currentTimeMillis() / 1000L,
+            onlineTimeType = info.onlineTimeType,
+            exactTimeSec = info.onlineTimeExact,
+            lastOnlineSec = info.lastOnline,
+            approximatePeriod = info.onlineTimeApproximate
+        )
+    }
+
+    /**
+     * Real `UserStatus` for a User-type chat, from the online fields that came
+     * with the chat's own `user` object (`getChats` / `getChatsByID`). Absent
+     * fields stay absent → `UserStatusEmpty`, never an invented "online".
+     */
+    private fun chatUserStatus(meta: ShadChatInfo?): TdApi.UserStatus {
+        if (meta == null) return TdApi.UserStatusEmpty()
+        return ShadPolicy.userStatus(
+            nowSec = System.currentTimeMillis() / 1000L,
+            onlineTimeType = meta.onlineTimeType,
+            exactTimeSec = meta.onlineTimeExactSec,
+            lastOnlineSec = meta.lastOnlineSec,
+            approximatePeriod = meta.onlineTimeApprox
+        )
     }
 
     /** Shad's `approximate_period` → a real epoch bound for `wasOnline`. */
@@ -751,6 +826,16 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
 
     private fun chatIdFor(chat: Chat): Long =
         ids.chatIdFor(chat.shadGuid, !chat.isGroup && !chat.isChannel, chat.isGroup, chat.isChannel)
+
+    /**
+     * Real TGX chat id for a Shad chat guid, resolved from THIS slot's own
+     * mapping (the same allocation that published the chat to Telegram X).
+     * Used by notification tap intents; 0 when the chat is not known here yet.
+     */
+    internal fun chatIdForGuid(guid: String): Long {
+        val chat = chatIdMap.values.firstOrNull { it.shadGuid == guid } ?: return 0L
+        return chatIdFor(chat)
+    }
 
     private fun isUserChat(chat: Chat): Boolean = !chat.isGroup && !chat.isChannel
 
@@ -882,19 +967,107 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
                 contactUsername = info.contactUsername.ifBlank { existing?.contactUsername ?: "" }
             )
         }
+        // NOTE: no chat is ever removed from the local mapping here. Shad's
+        // `getChats` is paged and can truncate (2000-chat guard), so a chat
+        // missing from one response is NOT proof the server deleted it.
+        // Removals are only published when the server explicitly says so.
         chatIdMap = merged
         if (publish) {
             for (chat in merged.values.sortedByDescending { it.lastMessageAt }) {
                 // Publish the REAL peer objects BEFORE the chats that use them.
                 emitPeerObjects(chat)
-                emit(TdApi.UpdateNewChat(buildChat(chat)))
-                emitChatPosition(chat)
+                publishChat(chat)
             }
             if (merged.isNotEmpty()) {
                 runCatching { c.accountManager.setStatus(account.id, AccountStatus.CONNECTED) }
             }
         }
         return merged.size
+    }
+
+    /**
+     * Publishes one chat to Telegram X exactly once.
+     *
+     *  - FIRST time this chat id is seen → the real peer object
+     *    (`UpdateUser`/`UpdateSupergroup`, already emitted by [emitPeerObjects])
+     *    + `UpdateNewChat(buildChat(chat))` + its real `UpdateChatPosition`.
+     *  - AFTER that → only the fields that actually changed, as the exact
+     *    TDLib delta update Telegram X listens to:
+     *      title  → `UpdateChatTitle`
+     *      photo  → `UpdateChatPhoto`
+     *      rights → `UpdateChatPermissions`
+     *      order  → `UpdateChatLastMessage` (+ `UpdateChatPosition`)
+     *      unread → `UpdateChatReadInbox`
+     *    Never a second `UpdateNewChat` for the same id, so the chat list can
+     *    never contain a duplicate row and `ChatsAdapter.addChat` is never
+     *    called twice for the same chat.
+     */
+    private fun publishChat(chat: Chat) {
+        val chatId = chatIdFor(chat)
+        val td = buildChat(chat)
+        if (publishedChats.add(chatId)) {
+            emit(TdApi.UpdateNewChat(td))
+            emitChatPosition(chat)
+            publishedChatState[chatId] = snapshotOf(chat, td)
+            return
+        }
+        val prev = publishedChatState[chatId]
+        if (prev == null) {
+            // Already announced but we lost the snapshot (should not happen):
+            // publish the deltas that are safe without a previous value.
+            emit(TdApi.UpdateChatTitle(chatId, td.title))
+            emit(TdApi.UpdateChatPermissions(chatId, td.permissions!!))
+            emit(TdApi.UpdateChatLastMessage(chatId, td.lastMessage, td.positions))
+            emitChatPosition(chat)
+            publishedChatState[chatId] = snapshotOf(chat, td)
+            return
+        }
+        val now = snapshotOf(chat, td)
+        if (prev.title != now.title) {
+            emit(TdApi.UpdateChatTitle(chatId, td.title))
+        }
+        if (prev.photoKey != now.photoKey) {
+            emit(TdApi.UpdateChatPhoto(chatId, td.photo))
+        }
+        if (prev.permissions != now.permissions) {
+            emit(TdApi.UpdateChatPermissions(chatId, td.permissions!!))
+        }
+        if (prev.listKind != now.listKind) {
+            // Moved between Main and Archive. TDLib's UpdateChatLastMessage
+            // replaces the whole positions array, so the old list position
+            // becomes order 0 (removal) and the new one is inserted — the
+            // exact contract TDLib itself produces.
+            emit(TdApi.UpdateChatLastMessage(chatId, td.lastMessage, td.positions))
+        } else if (prev.order != now.order) {
+            // Same list, different real ordering key.
+            emit(TdApi.UpdateChatLastMessage(chatId, td.lastMessage, td.positions))
+        }
+        if (prev.unreadCount != now.unreadCount) {
+            emit(TdApi.UpdateChatReadInbox(chatId, td.lastReadInboxMessageId, td.unreadCount))
+        }
+        publishedChatState[chatId] = now
+    }
+
+    private fun snapshotOf(chat: Chat, td: TdApi.Chat): PublishedChat {
+        val pos = td.positions?.firstOrNull()
+        val perms = td.permissions
+        return PublishedChat(
+            title = td.title ?: "",
+            photoKey = td.photo?.let { p ->
+                "${p.small?.id}|${p.big?.id}"
+            } ?: "",
+            permissions = perms?.let { p ->
+                listOf(
+                    p.canSendBasicMessages, p.canSendAudios, p.canSendDocuments, p.canSendPhotos,
+                    p.canSendVideos, p.canSendVideoNotes, p.canSendVoiceNotes, p.canSendPolls,
+                    p.canSendOtherMessages, p.canAddLinkPreviews, p.canReactToMessages, p.canEditTag,
+                    p.canChangeInfo, p.canInviteUsers, p.canPinMessages, p.canCreateTopics
+                ).joinToString(",") { if (it) "1" else "0" }
+            } ?: "",
+            order = pos?.order ?: 0L,
+            listKind = if (pos?.list is TdApi.ChatListArchive) 1 else 0,
+            unreadCount = td.unreadCount
+        )
     }
 
     /**
@@ -909,15 +1082,24 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         val meta = chatInfoCache[chat.shadGuid] ?: return
         if (isUserChat(chat)) {
             val uid = ids.userIdFor(chat.shadGuid)
+            // Identity comes ONLY from the Shad server's own fields: the real
+            // `first_name`/`last_name`/`username`. The chat title is used only
+            // when the server sent no name at all (it is derived from those
+            // same fields), and a phonebook contact name is NEVER substituted.
+            val name = ShadPolicy.displayName(meta.firstName, meta.lastName, meta.contactUsername)
             val user = buildUser(
                 userId = uid,
-                firstName = meta.firstName.ifBlank { chat.title },
+                firstName = name.ifBlank { meta.firstName.ifBlank { chat.title } },
                 lastName = meta.lastName,
                 username = meta.contactUsername,
                 phone = meta.contactPhone,
-                photo = avatarFile(meta.avatar)?.let { profilePhoto(it) }
+                photo = avatarFile(meta.avatar)?.let { profilePhoto(it) },
+                status = chatUserStatus(meta)
             )
             emit(TdApi.UpdateUser(user))
+            // TdlibCache.onUpdateUserStatus ignores status for an unknown user,
+            // so the status is always emitted AFTER the UpdateUser above.
+            emit(TdApi.UpdateUserStatus(uid, user.status))
             return
         }
         val sgId = supergroupIdFor(chat)
@@ -1078,7 +1260,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         m.isOutgoing = meta?.lastMessageIsMine == true
         m.canBeSaved = true
         m.isChannelPost = chat.isChannel
-        m.content = TdApi.MessageText(TdApi.FormattedText(text, emptyArray()), null, null)
+        m.content = TdApi.MessageText(TdApi.FormattedText(ShadPolicy.normalizeDisplay(text), emptyArray()), null, null)
         return m
     }
 
@@ -1093,21 +1275,52 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             ensureBound(c)
             val acc = shadAccountId?.let { accountOf(c, it) } ?: return@launch completion.complete(TdApi.Error(401, "Not authorized"))
             try {
-                val cached = loadedHistory[guid]
+                val localCache = loadedHistory[guid]
                 if (q.onlyLocal) {
                     // Local answers come only from messages actually fetched
                     // from Shad. Nothing loaded yet ⇒ empty local page, and
                     // Telegram X retries with onlyLocal=false.
-                    val page = cached?.let { selectPage(it, q.fromMessageId, q.offset, q.limit) } ?: emptyList()
+                    val page = localCache?.let { selectPage(it, q.fromMessageId, q.offset, q.limit) } ?: emptyList()
                     completion.complete(TdApi.Messages(page.size, page.toTypedArray()))
                     return@launch
                 }
-                // One server round-trip gives us the chat's real newest page
-                // (Shad has no "older than message X" cursor), then the page
-                // Telegram X asked for is sliced out of it.
-                val fresh = loadMessages(c, acc, guid)
-                loadedHistory[guid] = fresh
-                val page = selectPage(fresh, q.fromMessageId, q.offset, q.limit)
+                // Real Shad cursor paging through `getMessages(max_id)`.
+                // Shad DOES expose a backwards cursor: `max_id` returns the
+                // messages strictly OLDER than that real server message id.
+                // The policy (ShadPolicy.historyRequest, unit-tested) decides
+                // which request the TDLib paging contract maps to.
+                val anchorServerId = if (q.fromMessageId == 0L) null
+                    else (messageGuidById[q.fromMessageId] ?: ids.serverIdForMessage(q.fromMessageId))
+                val cursorNeeded = q.fromMessageId != 0L && (q.offset == 0 || q.offset < 0)
+                val req = ShadPolicy.historyRequest(q.fromMessageId, anchorServerId, q.offset, q.limit)
+                if (req == null && cursorNeeded) {
+                    // A cursor was required but the anchor's real server id is
+                    // unknown: answer an empty page rather than fetching (and
+                    // showing) the wrong window of history.
+                    completion.complete(TdApi.Messages(0, emptyArray()))
+                    return@launch
+                }
+                val cached = loadedHistory[guid].orEmpty()
+                // Decide from the REAL cache: the newest page is always
+                // re-read from the server; an older page is only fetched when
+                // the anchor is unknown or nothing older than it is cached yet.
+                val anchorKnown = cached.any { it.id == q.fromMessageId }
+                val haveOlderThanAnchor = cached.lastOrNull()?.let { it.id < q.fromMessageId } == true
+                val needFetch = req != null && when {
+                    q.fromMessageId == 0L -> true
+                    req.onlyNewerThanAnchor -> true
+                    req.includeAnchor -> !anchorKnown
+                    else -> !anchorKnown || !haveOlderThanAnchor
+                }
+                val merged = if (needFetch) {
+                    val fresh = loadMessages(c, acc, guid, req?.maxId ?: "", req?.limit ?: MESSAGE_WINDOW)
+                    val next = mergeHistory(cached, fresh)
+                    loadedHistory[guid] = next
+                    next
+                } else {
+                    cached
+                }
+                val page = selectPage(merged, q.fromMessageId, q.offset, q.limit, req)
                 completion.complete(TdApi.Messages(page.size, page.toTypedArray()))
             } catch (e: ShortMessageException) {
                 completion.complete(TdApi.Error(400, e.message ?: "Message not found"))
@@ -1131,7 +1344,13 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
      * The returned array is a NEW page only — Telegram X appends both chunks
      * and `displayMessages` walks the array from the end to the start.
      */
-    private fun selectPage(history: List<TdApi.Message>, fromMessageId: Long, offset: Int, limit: Int): List<TdApi.Message> {
+    private fun selectPage(
+        history: List<TdApi.Message>,
+        fromMessageId: Long,
+        offset: Int,
+        limit: Int,
+        req: ShadPolicy.HistoryRequest? = null
+    ): List<TdApi.Message> {
         if (history.isEmpty()) return emptyList()
         val lim = limit.coerceIn(1, 200)
         if (fromMessageId == 0L) {
@@ -1144,12 +1363,43 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             val start = (anchor - before).coerceAtLeast(0)
             return history.drop(start).take(before + lim)
         }
+        if (req?.onlyNewerThanAnchor == true) {
+            // offset > 0 (a "jump to" window): only ids strictly NEWER than
+            // the anchor — Shad has no forward cursor, so the newest page was
+            // fetched and filtered locally here.
+            val newer = if (anchor >= 0) history.take(anchor) else history.filter { it.id > fromMessageId }
+            return newer.take(lim)
+        }
         val older = if (anchor >= 0) history.drop(anchor + 1) else history.filter { it.id < fromMessageId }
         return older.take(lim)
     }
 
-    private suspend fun loadMessages(c: ShadEngineContainer, account: ShadAccount, guid: String): List<TdApi.Message> {
-        val infos: List<ShadMessageInfo> = c.accountManager.clientFor(account).getMessages(guid, MESSAGE_WINDOW)
+    /**
+     * Merges a freshly fetched page into the cached newest-first history:
+     * one entry per message id (a message is never duplicated), newest first.
+     */
+    private fun mergeHistory(cached: List<TdApi.Message>, fresh: List<TdApi.Message>): List<TdApi.Message> {
+        if (fresh.isEmpty()) return cached
+        val byId = LinkedHashMap<Long, TdApi.Message>()
+        // `fresh` may be older-than-cache or newer-than-cache; the sort below
+        // puts everything newest-first regardless.
+        for (m in fresh) byId[m.id] = m
+        for (m in cached) byId.putIfAbsent(m.id, m)
+        val merged = ArrayList<TdApi.Message>(byId.size)
+        merged.addAll(byId.values)
+        merged.sortByDescending { it.id }
+        return merged
+    }
+
+    private suspend fun loadMessages(
+        c: ShadEngineContainer,
+        account: ShadAccount,
+        guid: String,
+        maxId: String = "",
+        limit: Int = MESSAGE_WINDOW
+    ): List<TdApi.Message> {
+        val infos: List<ShadMessageInfo> =
+            c.accountManager.clientFor(account).getMessages(guid, limit.coerceIn(1, 100), maxId)
         val known = chatIdMap.values.firstOrNull { it.shadGuid == guid }
         val chatId = known?.let { chatIdFor(it) }
             ?: ids.chatIdFor(guid, !ShadIds.isGroupGuid(guid) && !ShadIds.isChannelGuid(guid), ShadIds.isGroupGuid(guid), ShadIds.isChannelGuid(guid))
@@ -1175,6 +1425,10 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         m.isOutgoing = info.isMine
         m.canBeSaved = true
         m.isChannelPost = false
+        // Display layer only: Persian/Arabic digits become ASCII 0-9 in the
+        // text Telegram X renders and copies. The mapping is 1:1 (one char for
+        // one char), so the message's own structure and any entity offsets stay
+        // exactly valid, and the engine's stored text is never modified.
         val caption = info.text
         m.content = if (info.fileId.isNotBlank()) {
             // Real file metadata from Shad; the bytes are downloaded on demand
@@ -1221,7 +1475,11 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             ensureBound(c)
             val acc = shadAccountId?.let { accountOf(c, it) } ?: return@launch completion.complete(TdApi.Error(401, "Not authorized"))
             val fresh = runCatching { loadMessages(c, acc, guid) }.getOrNull()
-            if (fresh != null) loadedHistory[guid] = fresh
+            if (fresh != null) {
+                // Merge, never replace: replacing would throw away the older
+                // pages already loaded by scroll-up pagination.
+                loadedHistory.compute(guid) { _, old -> mergeHistory(old ?: emptyList(), fresh) }
+            }
             if (fresh != null && fresh.isNotEmpty()) {
                 fresh.firstOrNull { messageGuidById[it.id] == serverId }?.let {
                     completion.complete(it)
@@ -1460,13 +1718,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         val chat = chatIdMap.values.firstOrNull { it.shadGuid == guid } ?: return
         val updated = chat.copy(lastMessage = text.ifBlank { chat.lastMessage }, lastMessageAt = date * 1000L)
         chatIdMap[chat.id] = updated
-        val list: TdApi.ChatList = if (updated.archive != 0) TdApi.ChatListArchive() else TdApi.ChatListMain()
-        emit(TdApi.UpdateChatLastMessage(
-            chatId,
-            lastMessagePreview(updated, chatId),
-            arrayOf(TdApi.ChatPosition(list, updated.lastMessageAt.coerceAtLeast(1L), false, null))
-        ))
-        emitChatPosition(updated)
+        publishChat(updated)
     }
 
     private fun onEditMessageText(c: ShadEngineContainer, q: TdApi.EditMessageText, completion: Client.Completion): TdApi.Object? {
@@ -1906,13 +2158,17 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         // REAL profile already fetched with a chat (name, username, phone, photo).
         chatIdMap.values.firstOrNull { !it.isGroup && !it.isChannel && it.shadGuid == guid }?.let { chat ->
             val meta = chatInfoCache[chat.shadGuid]
+            val cachedName = ShadPolicy.displayName(
+                meta?.firstName ?: "", meta?.lastName ?: "", meta?.contactUsername ?: chat.contactUsername
+            )
             val user = buildUser(
                 userId = q.userId,
-                firstName = meta?.firstName?.ifBlank { chat.title } ?: chat.title,
+                firstName = cachedName.ifBlank { meta?.firstName?.ifBlank { chat.title } ?: chat.title },
                 lastName = meta?.lastName ?: "",
-                username = chat.contactUsername,
-                phone = chat.contactPhone,
-                photo = avatarFile(meta?.avatar)?.let { profilePhoto(it) }
+                username = meta?.contactUsername ?: chat.contactUsername,
+                phone = meta?.contactPhone ?: chat.contactPhone,
+                photo = avatarFile(meta?.avatar)?.let { profilePhoto(it) },
+                status = chatUserStatus(meta)
             )
             completion.complete(user)
             return null
@@ -1923,9 +2179,12 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             val account = shadAccountId?.let { accountOf(c, it) }
             if (account != null && guid == account.userGuid) {
                 val info = runCatching { c.accountManager.clientFor(account).getUserInfo() }.getOrNull()
+                val selfName = ShadPolicy.displayName(
+                    info?.firstName ?: "", info?.lastName ?: "", info?.username?.ifBlank { account.username } ?: account.username
+                )
                 completion.complete(buildUser(
                     userId = q.userId,
-                    firstName = info?.firstName?.ifBlank { account.displayName } ?: account.displayName,
+                    firstName = selfName.ifBlank { account.displayName },
                     lastName = info?.lastName ?: "",
                     username = info?.username?.ifBlank { account.username } ?: account.username,
                     phone = info?.phone?.ifBlank { account.phone } ?: account.phone,
@@ -1945,9 +2204,10 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
                 completion.complete(TdApi.Error(404, "User not found"))
                 return@launch
             }
+            val otherName = ShadPolicy.displayName(info.firstName, info.lastName, info.username)
             completion.complete(buildUser(
                 userId = q.userId,
-                firstName = info.firstName,
+                firstName = otherName.ifBlank { info.firstName },
                 lastName = info.lastName,
                 username = info.username,
                 phone = info.phone,

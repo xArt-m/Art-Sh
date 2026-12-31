@@ -42,12 +42,23 @@ class MessagingRepository(
      * The engine calls it only for genuinely new incoming messages.
      */
     interface ChatNotifier {
+        /**
+         * Posts one REAL incoming-message notification.
+         *
+         * [messageId] is the Shad server message id — it is the third part of
+         * the dedup key (`account|chat|message`) and lets a tap open the exact
+         * chat. [chatGuid] is the chat's server object guid. [unreadCount] is
+         * the chat's real server unread count (0 when unknown).
+         */
         fun showMessageNotification(
             accountId: String,
             chatGuid: String,
+            messageId: String,
             senderName: String,
+            chatTitle: String,
             accountLabel: String,
             preview: String,
+            unreadCount: Int,
             showPreview: Boolean,
             vibration: Boolean,
             sound: Boolean
@@ -415,12 +426,21 @@ class MessagingRepository(
         val vibration = store.notificationVibration.first()
         val sound = store.notificationSound.first()
         val latest = recent.maxByOrNull { it.timestamp } ?: return
+        if (latest.messageId.isBlank()) return
+        // The dedup key is the REAL message identity: the same
+        // account+chat+message id is announced exactly once — across a second
+        // sync, a worker re-run, a reconnect or an app restart (the ledger is
+        // persisted). Nothing is ever announced twice, and nothing invented.
+        if (!store.claimNotification(account.id, chat.shadGuid, latest.messageId)) return
         notify.showMessageNotification(
             accountId = account.id,
             chatGuid = chat.shadGuid,
+            messageId = latest.messageId,
             senderName = chat.title.ifBlank { latest.senderGuid },
+            chatTitle = chat.title,
             accountLabel = account.phone,
             preview = latest.text.ifBlank { "پیام جدید" },
+            unreadCount = chat.unreadCount,
             showPreview = showPreview,
             vibration = vibration,
             sound = sound

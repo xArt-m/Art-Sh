@@ -464,6 +464,12 @@ class IranLmsShadClient(
             ?: grp?.intOrNull("slow_mode")
             ?: 0
 
+        // Real online / last-seen of a User-type chat: read from the same
+        // `user` / `abs_object` objects the server sent. Absent → 0/"" (never
+        // guessed); the policy then maps an absent value to UserStatusEmpty.
+        val userObj = usr ?: abs?.takeIf { abs.str("type").equals("User", true) }
+        val onlineObj = userObj?.objOrNull("online_time")
+
         return ShadChatInfo(
             guid = guid,
             title = title,
@@ -495,7 +501,11 @@ class IranLmsShadClient(
             lastMessageSenderGuid = lastSenderGuid,
             lastMessageSenderTitle = lastSenderTitle,
             lastMessageIsMine = lastIsMine,
-            createdAt = toMs(longIn(listOf(typed, c), "create_time", "time"))
+            createdAt = toMs(longIn(listOf(typed, c), "create_time", "time")),
+            lastOnlineSec = userObj?.longOrNull("last_online") ?: 0L,
+            onlineTimeType = onlineObj?.str("type") ?: "",
+            onlineTimeExactSec = onlineObj?.longOrNull("exact_time") ?: 0L,
+            onlineTimeApprox = onlineObj?.str("approximate_period") ?: ""
         )
     }
 
@@ -635,11 +645,13 @@ class IranLmsShadClient(
         }
     }
 
-    override suspend fun getMessages(chatGuid: String, limit: Int): List<ShadMessageInfo> {
+    override suspend fun getMessages(chatGuid: String, limit: Int, maxId: String): List<ShadMessageInfo> {
         val input = buildJsonObject {
             put("object_guid", JsonPrimitive(chatGuid))
             put("sort", JsonPrimitive("FromMax"))
             put("limit", JsonPrimitive(limit))
+            // Real backwards cursor: only messages older than `max_id`.
+            if (maxId.isNotBlank()) put("max_id", JsonPrimitive(maxId))
         }
         val res = call("getMessages", input, auth, notAuthorized = false)
         val arr = res.arr("messages", "updated_messages", "data", "items")

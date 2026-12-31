@@ -126,7 +126,16 @@ data class ShadChatInfo(
     /** Real `getGroupDefaultAccess` `access_list[]` — the group's default member rights. */
     val defaultAccess: List<String> = emptyList(),
     /** True when `getGroupDefaultAccess` succeeded (an empty list is then a real answer). */
-    val defaultAccessKnown: Boolean = false
+    val defaultAccessKnown: Boolean = false,
+    /**
+     * Real online / last-seen fields for a User-type chat, exactly as the
+     * `getChats`/`getChatsByID` `user` object carried them. Nothing is
+     * inferred: an absent value stays 0/"" and maps to `UserStatusEmpty`.
+     */
+    val lastOnlineSec: Long = 0L,
+    val onlineTimeType: String = "",
+    val onlineTimeExactSec: Long = 0L,
+    val onlineTimeApprox: String = ""
 )
 
 data class ShadMessageInfo(

@@ -144,6 +144,39 @@ object ShadAdapter : Client.Dispatcher {
         }
     }
 
+    /**
+     * Reverse of the slot↔account binding: the TGX account index owning a
+     * given Shad account id, or null when that account is not bound yet.
+     * Used by notifications to open the right TGX account on tap.
+     */
+    @JvmStatic
+    fun tgxAccountFor(shadAccountId: String): Int? {
+        for ((tgx, shadId) in accountIdToShadId) {
+            if (shadId == shadAccountId) return tgx
+        }
+        return null
+    }
+
+    /**
+     * The real TGX chat id for a Shad chat guid on the given account, using
+     * the same id allocation as [ShadSlot.chatIdFor] (so it points at the
+     * exact row the app shows). Returns 0 when the account is not bound.
+     */
+    /**
+     * The real TGX chat id for a Shad chat guid, resolved from the LIVE slot
+     * that published it (a fresh [ShadIds] would allocate a different id, so
+     * the slot's own mapping is the only correct source). 0 when that slot is
+     * not bound or the chat is not in its list yet.
+     */
+    @JvmStatic
+    fun tdChatIdFor(shadAccountId: String, chatGuid: String): Long {
+        if (chatGuid.isBlank()) return 0L
+        val tgxAccountId = tgxAccountFor(shadAccountId) ?: return 0L
+        val slotId = accountIdToSlot[tgxAccountId] ?: return 0L
+        val slot = slots[slotId] ?: return 0L
+        return slot.chatIdForGuid(chatGuid)
+    }
+
     internal fun slotForAccount(tgxAccountId: Int): Int? = accountIdToSlot[tgxAccountId]
 
     internal fun markSlotForAccount(tgxAccountId: Int, slotId: Int) {

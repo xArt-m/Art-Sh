@@ -318,6 +318,22 @@ public class TGMessageText extends TGMessage {
     return text != null && text.isSwitchingBlock();
   }
 
+  /**
+   * Display-only digit normalization (xArt Sh 1.11). Returns the same object
+   * when nothing changes, and a new FormattedText with the identical entity
+   * array when a digit was replaced (1:1, so offsets remain valid).
+   */
+  private static TdApi.FormattedText normalizeDigitsForDisplay (TdApi.FormattedText text) {
+    if (text == null || text.text == null || text.text.isEmpty()) {
+      return text;
+    }
+    String normalized = org.thunderdog.challegram.shad.ShadPolicy.INSTANCE.normalizeDisplay(text.text);
+    if (normalized.equals(text.text)) {
+      return text;
+    }
+    return new TdApi.FormattedText(normalized, text.entities);
+  }
+
   private boolean setText (TdApi.FormattedText text, boolean parseEntities) {
     return setText(text, parseEntities, false, true);
   }
@@ -326,7 +342,13 @@ public class TGMessageText extends TGMessage {
     if (this.text == null || !Td.equalsTo(this.text, text) || forceUpdate) {
       animated = animated && Config.ENABLE_TEXT_ANIMATIONS && needAnimateChanges();
 
+      // xArt Sh 1.11: the ORIGINAL text (with Persian/Arabic digits) is kept
+      // in `this.text`, so the long-press per-number Copy menu can still find
+      // the real number runs. Only what Telegram X RENDERS is normalized to
+      // English digits below (a 1:1 char mapping, URLs/mentions untouched), so
+      // every entity offset stays valid and the stored message is never changed.
       this.text = text;
+      final TdApi.FormattedText renderText = normalizeDigitsForDisplay(text);
       TextColorSet colorSet = isErrorMessage() ? TextColorSets.Regular.NEGATIVE : getTextColorSet();
       TextWrapper.TextMediaListener textMediaListener = (wrapper, updatedText, specificTextMedia) -> {
         if (effectiveWrapper == wrapper) {
@@ -339,15 +361,15 @@ public class TGMessageText extends TGMessage {
           .setEntities(TextEntity.valueOf(tdlib, translatedText, openParameters()), textMediaListener)
           .setHighlightText(getHighlightedText(Highlight.Pool.KEY_TEXT, translatedText.text))
           .setClickCallback(clickCallback());
-      } else if (text.entities != null || !parseEntities) {
-        wrapper = new TextWrapper(text.text, getTextStyleProvider(), colorSet)
-          .setEntities(TextEntity.valueOf(tdlib, text, openParameters()), textMediaListener)
-          .setHighlightText(getHighlightedText(Highlight.Pool.KEY_TEXT, text.text))
+      } else if (renderText.entities != null || !parseEntities) {
+        wrapper = new TextWrapper(renderText.text, getTextStyleProvider(), colorSet)
+          .setEntities(TextEntity.valueOf(tdlib, renderText, openParameters()), textMediaListener)
+          .setHighlightText(getHighlightedText(Highlight.Pool.KEY_TEXT, renderText.text))
           .setClickCallback(clickCallback());
       } else {
-        wrapper = new TextWrapper(text.text, getTextStyleProvider(), colorSet)
-          .setEntities(Text.makeEntities(text.text, Text.ENTITY_FLAGS_ALL, null, tdlib, openParameters()), textMediaListener)
-          .setHighlightText(getHighlightedText(Highlight.Pool.KEY_TEXT, text.text))
+        wrapper = new TextWrapper(renderText.text, getTextStyleProvider(), colorSet)
+          .setEntities(Text.makeEntities(renderText.text, Text.ENTITY_FLAGS_ALL, null, tdlib, openParameters()), textMediaListener)
+          .setHighlightText(getHighlightedText(Highlight.Pool.KEY_TEXT, renderText.text))
           .setClickCallback(clickCallback());
       }
       wrapper.addTextFlags(Text.FLAG_BIG_EMOJI);

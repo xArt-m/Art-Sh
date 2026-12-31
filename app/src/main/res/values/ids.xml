@@ -1177,6 +1177,11 @@
 
   <item type="id" name="btn_messageMore" />
   <item type="id" name="btn_messageCopy" />
+  <item type="id" name="btn_messageCopyDigits1" />
+  <item type="id" name="btn_messageCopyDigits2" />
+  <item type="id" name="btn_messageCopyDigits3" />
+  <item type="id" name="btn_messageCopyDigits4" />
+  <item type="id" name="btn_messageCopyDigits5" />
   <item type="id" name="btn_messageCopyLink" />
   <item type="id" name="btn_messageReply" />
   <item type="id" name="btn_messageReplies" />
