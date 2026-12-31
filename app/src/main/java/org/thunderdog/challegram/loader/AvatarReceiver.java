@@ -827,37 +827,13 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     return file;
   }
 
-  /** True when the file carries real bytes: a local path, a remote id, or a size. */
-  private static boolean hasRealFile (@Nullable TdApi.File file) {
-    if (file == null) {
-      return false;
-    }
-    if (file.local != null && file.local.path != null && !file.local.path.isEmpty()) {
-      return true;
-    }
-    if (file.remote != null && file.remote.id != null && !file.remote.id.isEmpty()) {
-      return true;
-    }
-    return file.size > 0;
-  }
-
-  private static boolean hasMiniBytes (@Nullable TdApi.Minithumbnail mini) {
-    return mini != null && mini.data != null && mini.data.length > 0;
-  }
-
-  /**
-   * A ProfilePhoto/ChatPhotoInfo is only usable when at least one of its
-   * variants is a real file or it carries a real minithumbnail. Shad's chat
-   * photos used to be fabricated as three empty files + a null-data
-   * minithumbnail; that must resolve to "no photo" (placeholder), not to a
-   * broken image request.
-   */
+  /** Delegates to the unit-tested policy class (see AvatarPhotoPolicy). */
   private static boolean hasPhotoFile (@NonNull TdApi.ProfilePhoto photo) {
-    return hasRealFile(photo.small) || hasRealFile(photo.big) || hasMiniBytes(photo.minithumbnail);
+    return AvatarPhotoPolicy.hasPhotoFile(photo);
   }
 
   private static boolean hasPhotoFile (@NonNull TdApi.ChatPhotoInfo photo) {
-    return hasRealFile(photo.small) || hasRealFile(photo.big) || hasMiniBytes(photo.minithumbnail);
+    return AvatarPhotoPolicy.hasPhotoFile(photo);
   }
 
   private void loadMinithumbnail (@Nullable TdApi.Minithumbnail minithumbnail) {
