@@ -197,13 +197,25 @@ public class Settings {
       synchronized (Settings.class) {
         if (instance == null) {
           if (hasInstance.getAndSet(true))
-            throw new AssertionError();
-          instance = new Settings();
+            throw new AssertionError("Settings instance creation already in progress or failed", startupFailure);
+          try {
+            instance = new Settings();
+            startupFailure = null;
+          } catch (Throwable t) {
+            // xArt Sh 1.11: never replace the real cause with a bare AssertionError.
+            // Keep it so the next caller (and StartupCrashLogger) sees why Settings
+            // could not be created, and allow a retry instead of a permanent wedge.
+            startupFailure = t;
+            hasInstance.set(false);
+            throw t;
+          }
         }
       }
     }
     return instance;
   }
+
+  private static volatile Throwable startupFailure;
 
   private static final String KEY_VERSION = "version";
   private static final String KEY_FEATURES = "features";
