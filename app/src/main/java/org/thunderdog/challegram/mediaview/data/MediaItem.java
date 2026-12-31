@@ -1694,7 +1694,7 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
   }
 
   private void setMiniThumbnail (TdApi.Minithumbnail miniThumbnail) {
-    if (miniThumbnail != null) {
+    if (ImageFileLocal.hasData(miniThumbnail)) {
       this.miniThumbnail = new ImageFileLocal(miniThumbnail);
       this.miniThumbnail.setScaleType(ImageFile.FIT_CENTER);
       this.miniThumbnail.setNeedCancellation(true);

@@ -863,6 +863,9 @@ dependencies {
     testImplementation(libs.bundles.unit.test)
     androidTestImplementation(project(":tests:core"))
   }
+  // xArt Sh 1.11: local JVM regression tests (no third-party dependency, so they
+  // run on every CI build). See app/src/test/java/.../ImageFileLocalTest.java.
+  testImplementation("junit:junit:4.13.2")
 }
 
 if (!config.isExperimentalBuild) {

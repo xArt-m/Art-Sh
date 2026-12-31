@@ -225,7 +225,7 @@ public class TGBackground {
           setTarget(new ImageFile(tdlib, background.document.document), blur);
           if (background.document.thumbnail != null)
             setPreview(TD.toImageFile(tdlib, background.document.thumbnail));
-          if (background.document.minithumbnail != null)
+          if (ImageFileLocal.hasData(background.document.minithumbnail))
             setMiniThumbnail(new ImageFileLocal(background.document.minithumbnail));
         }
         break;

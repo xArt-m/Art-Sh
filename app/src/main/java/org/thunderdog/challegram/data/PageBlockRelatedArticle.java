@@ -76,7 +76,7 @@ public class PageBlockRelatedArticle extends PageBlock {
       this.info = new TextWrapper(info, PageBlockRichText.getCaptionProvider(), TextColorSets.InstantView.CAPTION);
     }
     if (article.photo != null) {
-      if (article.photo.minithumbnail != null) {
+      if (ImageFileLocal.hasData(article.photo.minithumbnail)) {
         miniThumbnail = new ImageFileLocal(article.photo.minithumbnail);
         miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
         miniThumbnail.setDecodeSquare(true);

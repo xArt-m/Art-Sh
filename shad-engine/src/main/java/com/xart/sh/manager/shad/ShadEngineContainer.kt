@@ -36,6 +36,12 @@ class ShadEngineContainer(context: Context, notifier: MessagingRepository.ChatNo
     val twoStepVault: TwoStepVault = TwoStepVault(database, secureStore)
     val accountManager: AccountManager = AccountManager(database, secureStore, twoStepVault)
     val preferences: PreferencesStore = PreferencesStore(appContext)
+    /**
+     * The engine's HTTP transport, exposed read-only so the Shad Adapter can
+     * fetch REAL bytes from URLs Shad itself returned (e.g. `chat.avatarUrl`)
+     * using the same OkHttp client, headers and timeouts as every API call.
+     */
+    val transport: ShadTransport = ShadTransport()
     val messaging: MessagingRepository = MessagingRepository(
         db = database,
         accounts = accountManager,

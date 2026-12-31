@@ -93,7 +93,7 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
     this.height = Screen.dp(icon.height);
     this.customEmojiId = 0;
 
-    if (icon.document.minithumbnail != null) {
+    if (ImageFileLocal.hasData(icon.document.minithumbnail)) {
       miniThumbnail = new ImageFileLocal(icon.document.minithumbnail);
       miniThumbnail.setScaleType(ImageFile.FIT_CENTER);
       miniThumbnail.setNoBlur();

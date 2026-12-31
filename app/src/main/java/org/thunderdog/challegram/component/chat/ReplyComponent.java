@@ -539,7 +539,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     }
 
     ImageFile preview;
-    if (miniThumbnail != null) {
+    if (ImageFileLocal.hasData(miniThumbnail)) {
       preview = new ImageFileLocal(miniThumbnail);
       preview.setScaleType(ImageFile.CENTER_CROP);
       preview.setDecodeSquare(true);
@@ -1015,7 +1015,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       }
     }
     ImageFile miniPreview;
-    if (miniThumbnail != null) {
+    if (ImageFileLocal.hasData(miniThumbnail)) {
       miniPreview = new ImageFileLocal(miniThumbnail);
       miniPreview.setDecodeSquare(true);
       miniPreview.setScaleType(webp ? ImageFile.FIT_CENTER : ImageFile.CENTER_CROP);

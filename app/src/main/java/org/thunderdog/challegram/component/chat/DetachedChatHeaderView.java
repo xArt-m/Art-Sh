@@ -95,7 +95,7 @@ public class DetachedChatHeaderView extends SparseDrawableView implements Destro
     if (linkInfo.photo != null) {
       ImageFileLocal file;
 
-      if (linkInfo.photo.minithumbnail != null) {
+      if (ImageFileLocal.hasData(linkInfo.photo.minithumbnail)) {
         file = new ImageFileLocal(linkInfo.photo.minithumbnail);
         file.setSize(getHeight());
         file.setDecodeSquare(true);

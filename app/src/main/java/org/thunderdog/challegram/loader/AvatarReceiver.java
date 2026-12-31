@@ -613,6 +613,9 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
       case DataType.USER: {
         TdApi.User user = tdlib.cache().user(dataId);
         TdApi.ProfilePhoto profilePhoto = user != null ? user.profilePhoto : null;
+        if (profilePhoto != null && !hasPhotoFile(profilePhoto)) {
+          profilePhoto = null;
+        }
         if (profilePhoto == null) {
           AvatarPlaceholder.Metadata metadata = tdlib.cache().userPlaceholderMetadata(dataId, user, false);
           requestPlaceholder(metadata, options);
@@ -634,6 +637,12 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
         setIsForum(tdlib.isForum(dataId), isUpdate);
         boolean allowAnimation = BitwiseUtils.hasFlag(options, Options.FORCE_ANIMATION) || tdlib.needAvatarPreviewAnimation(dataId);
         TdApi.ChatPhotoInfo chatPhotoInfo = chat != null && !tdlib.isSelfChat(dataId) ? chat.photo : null;
+        if (chatPhotoInfo != null && !hasPhotoFile(chatPhotoInfo)) {
+          // xArt Sh 1.11: a photo record with no real file (no local path, no
+          // remote id, no minithumbnail bytes) is not a photo. Never hand it to
+          // the image pipeline: fall back to the standard TGX placeholder.
+          chatPhotoInfo = null;
+        }
         if (chatPhotoInfo == null) {
           AvatarPlaceholder.Metadata metadata = tdlib.chatPlaceholderMetadata(dataId, chat, true);
           requestPlaceholder(metadata, options);
@@ -818,8 +827,44 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     return file;
   }
 
+  /** True when the file carries real bytes: a local path, a remote id, or a size. */
+  private static boolean hasRealFile (@Nullable TdApi.File file) {
+    if (file == null) {
+      return false;
+    }
+    if (file.local != null && file.local.path != null && !file.local.path.isEmpty()) {
+      return true;
+    }
+    if (file.remote != null && file.remote.id != null && !file.remote.id.isEmpty()) {
+      return true;
+    }
+    return file.size > 0;
+  }
+
+  private static boolean hasMiniBytes (@Nullable TdApi.Minithumbnail mini) {
+    return mini != null && mini.data != null && mini.data.length > 0;
+  }
+
+  /**
+   * A ProfilePhoto/ChatPhotoInfo is only usable when at least one of its
+   * variants is a real file or it carries a real minithumbnail. Shad's chat
+   * photos used to be fabricated as three empty files + a null-data
+   * minithumbnail; that must resolve to "no photo" (placeholder), not to a
+   * broken image request.
+   */
+  private static boolean hasPhotoFile (@NonNull TdApi.ProfilePhoto photo) {
+    return hasRealFile(photo.small) || hasRealFile(photo.big) || hasMiniBytes(photo.minithumbnail);
+  }
+
+  private static boolean hasPhotoFile (@NonNull TdApi.ChatPhotoInfo photo) {
+    return hasRealFile(photo.small) || hasRealFile(photo.big) || hasMiniBytes(photo.minithumbnail);
+  }
+
   private void loadMinithumbnail (@Nullable TdApi.Minithumbnail minithumbnail) {
-    ImageFile file = minithumbnail != null ? new ImageFileLocal(minithumbnail) : null;
+    // xArt Sh 1.11: a minithumbnail whose data is null/empty is not a picture;
+    // skip it and let the real preview/full photo (or the placeholder) show.
+    ImageFileLocal local = minithumbnail != null ? new ImageFileLocal(minithumbnail) : null;
+    ImageFile file = local != null && !local.isEmpty() ? local : null;
     minithumbnailReceiver().requestFile(applyScale(file));
     enabledReceivers = BitwiseUtils.setFlag(enabledReceivers, ReceiverType.MINITHUMBNAIL, file != null);
   }

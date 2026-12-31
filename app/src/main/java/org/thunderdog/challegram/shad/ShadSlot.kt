@@ -91,6 +91,10 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     private val shadMetaByFileId = ConcurrentHashMap<Int, ShadFileMeta>()
     private val nextFileId = AtomicInteger(1)
 
+    /** Real Shad avatar URLs (from `chat.avatarUrl`) and the file ids handed to Telegram X. */
+    private val avatarFileIds = ConcurrentHashMap<String, Int>()
+    private val avatarUrlByFileId = ConcurrentHashMap<Int, String>()
+
     fun dispose() {
         disposed = true
         scope.cancel()
@@ -654,7 +658,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             chat.isChannel -> TdApi.ChatTypeSupergroup(chatId, true)
             else -> TdApi.ChatTypeSupergroup(chatId, false)
         }
-        tdChat.photo = TdApi.ChatPhotoInfo(emptyFile(), emptyFile(), TdApi.Minithumbnail(0, 0, null), false, false)
+        tdChat.photo = chatPhotoInfo(chat, chatId)
         tdChat.permissions = fullPermissions()
         // Shad returns the chat's REAL last-message text and time, but no
         // message id / sender / unread boundary — so the preview is truthful
@@ -1232,6 +1236,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
 
     private fun onDownloadFile(c: ShadEngineContainer, q: TdApi.DownloadFile, completion: Client.Completion): TdApi.Object? {
         val file = fileById[q.fileId] ?: return TdApi.Error(404, "File not found")
+        val avatarUrl = avatarUrlByFileId[q.fileId]
+        if (avatarUrl != null) return downloadAvatarFile(c, q, file, avatarUrl, completion)
         val meta = shadMetaByFileId[q.fileId] ?: return TdApi.Error(404, "File metadata is not available")
         if (tgxAccountId == null) return TdApi.Error(401, "Account is not initialized yet")
         if (file.local.path.isNotBlank() && file.local.isDownloadingCompleted && File(file.local.path).exists()) {
@@ -1253,6 +1259,49 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
                 emit(TdApi.UpdateFile(ready))
                 completion.complete(ready)
             } catch (e: Throwable) {
+                completion.complete(TdApi.Error(500, friendly(e)))
+            }
+        }
+        return null
+    }
+
+    /**
+     * Downloads the REAL avatar bytes from the URL Shad returned in
+     * `chat.avatarUrl` (via [ShadEngineContainer.transport], the same
+     * OkHttp/HTTPS path the engine already uses for API calls). The file is
+     * cached under the app's cache dir; the TDLib `File` handed back points at
+     * those exact bytes. A network/HTTP failure completes with an honest
+     * `TdApi.Error` — Telegram X then keeps showing the placeholder avatar.
+     */
+    private fun downloadAvatarFile(
+        c: ShadEngineContainer,
+        q: TdApi.DownloadFile,
+        file: TdApi.File,
+        url: String,
+        completion: Client.Completion
+    ): TdApi.Object? {
+        val cached = file.local.path
+        if (cached.isNotBlank() && file.local.isDownloadingCompleted && File(cached).let { it.exists() && it.length() > 0 }) {
+            completion.complete(file)
+            return null
+        }
+        scope.launch {
+            try {
+                val bytes = c.transport.fetchBytes(url)
+                if (bytes.isEmpty()) {
+                    completion.complete(TdApi.Error(404, "Avatar is empty"))
+                    return@launch
+                }
+                val dir = File(cacheDir(), "shad-avatars").apply { mkdirs() }
+                val target = File(dir, "avatar-" + q.fileId + ".img")
+                target.writeBytes(bytes)
+                val local = TdApi.LocalFile(target.absolutePath, true, true, false, true, 0, 0, bytes.size.toLong())
+                val ready = TdApi.File(q.fileId, bytes.size.toLong(), bytes.size.toLong(), local, file.remote)
+                fileById[q.fileId] = ready
+                emit(TdApi.UpdateFile(ready))
+                completion.complete(ready)
+            } catch (e: Throwable) {
+                Log.w(TAG, "Avatar download failed for chat file #" + q.fileId + ": " + friendly(e))
                 completion.complete(TdApi.Error(500, friendly(e)))
             }
         }
@@ -1290,6 +1339,61 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             TdApi.RemoteFile("", "", false, false, 0)
         )
 
+    /**
+     * Shad's `/getChats` response carries NO photo data at all — only an
+     * optional [Chat.avatarUrl] string. Telegram X's `AvatarReceiver` decides
+     * between a real photo and the generated placeholder from `chat.photo`:
+     *
+     *  - `photo == null` → the built-in initials/emoji placeholder (`AvatarPlaceholder`);
+     *  - `photo != null` → a real photo, whose `small`/`big`/`minithumbnail`
+     *    are then handed to `ImageFileLocal`/`ImageFile` and downloaded.
+     *
+     * A previous version fabricated `ChatPhotoInfo(empty, empty, Minithumbnail(0,0,null))`
+     * for every chat. That is a lie on two levels: the minithumbnail is
+     * non-null with `data == null` (→ `NullPointerException: Attempt to get
+     * length of null array` in `ImageFileLocal`, which is exactly what crashed
+     * the chat list on device), and it claims a photo exists when Shad gave
+     * none. This now returns real data only, and `null` otherwise.
+     */
+    private fun chatPhotoInfo(chat: Chat, chatId: Long): TdApi.ChatPhotoInfo? {
+        val url = chat.avatarUrl.takeIf { it.isNotBlank() } ?: return null
+        val file = avatarFile(url, chatId) ?: return null
+        return TdApi.ChatPhotoInfo(file, file, null, false, false)
+    }
+
+    /**
+     * A REAL `TdApi.File` whose bytes come from the URL Shad actually returned
+     * in `chat.avatarUrl`. `ImageLoader` → `DownloadFile` → [onDownloadFile]
+     * fetches those exact bytes over HTTPS; no bytes are invented anywhere.
+     * Returns `null` when there is no usable URL.
+     */
+    private fun avatarFile(url: String, chatId: Long): TdApi.File? {
+        val clean = url.trim()
+        if (clean.isEmpty() || !(clean.startsWith("https://") || clean.startsWith("http://"))) {
+            if (clean.isNotEmpty()) Log.w(TAG, "Ignoring unsupported avatar URL for chat $chatId")
+            return null
+        }
+        val fileId = avatarFileIds.computeIfAbsent(clean) { nextFileId.getAndIncrement() }
+        avatarUrlByFileId[fileId] = clean
+        // Never regress an already-downloaded avatar back to "not downloaded":
+        // buildChat() runs on every chat sync and on every GetChat.
+        val previous = fileById[fileId]
+        if (previous != null && previous.local != null && previous.local.path.isNotBlank() &&
+            previous.local.isDownloadingCompleted && File(previous.local.path).exists()) {
+            return previous
+        }
+        val expected = previous?.size ?: 0L
+        val file = TdApi.File(
+            fileId,
+            expected,
+            expected,
+            TdApi.LocalFile("", true, false, false, false, 0, 0, 0),
+            TdApi.RemoteFile(clean, "", false, false, expected)
+        )
+        fileById[fileId] = file
+        return file
+    }
+
     /** Shad conversations are unconstrained; nothing is read-only. */
     private fun fullPermissions(): TdApi.ChatPermissions = TdApi.ChatPermissions(
         true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true
@@ -1298,6 +1402,7 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
     private companion object {
         /** The app's builtin UI language (R.string.language_code). */
         const val BUILTIN_LANG_PACK = "en"
+        const val TAG = "ShadSlot"
         const val MESSAGE_WINDOW = 100
         const val PREVIEW_ID_BASE = 900_000_000L
 

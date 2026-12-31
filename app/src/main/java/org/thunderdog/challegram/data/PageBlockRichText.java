@@ -404,7 +404,7 @@ public class PageBlockRichText extends PageBlock {
     TdApi.PhotoSize size = Td.findSmallest(embeddedPost.authorPhoto);
     accentColor = context.tdlib().accentColorForString(embeddedPost.author);
     if (size != null) {
-      if (embeddedPost.authorPhoto.minithumbnail != null) {
+      if (ImageFileLocal.hasData(embeddedPost.authorPhoto.minithumbnail)) {
         avatarMiniThumbnail = new ImageFileLocal(embeddedPost.authorPhoto.minithumbnail);
       } else {
         avatarMiniThumbnail = null;

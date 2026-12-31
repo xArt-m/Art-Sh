@@ -85,6 +85,13 @@ jobs:
           ./gradlew :app:processLatestDebugMainManifest --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
           ./gradlew :app:assembleLatestDebug --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
 
+      - name: Run unit tests (regression: chat-list avatar / ImageFileLocal)
+        run: |
+          set -o pipefail
+          ./gradlew :app:testLatestDebugUnitTest --stacktrace --no-daemon 2>&1 | tee /tmp/test.log
+          echo "--- test results ---"
+          find app/build/test-results -name '*.xml' -exec sh -c 'for f; do grep -oE "tests=\"[0-9]+\" skipped=\"[0-9]+\" failures=\"[0-9]+\" errors=\"[0-9]+\"" "$f" | head -1; done' sh {} + || true
+
       - name: Locate the debug APK
         if: success()
         run: |

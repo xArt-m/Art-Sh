@@ -104,7 +104,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       this.fileProgress.setDownloadedIconRes(R.drawable.baseline_hot_once_24);
     }
 
-    if (videoNote.minithumbnail != null) {
+    if (ImageFileLocal.hasData(videoNote.minithumbnail)) {
       this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
     }
     this.previewFile = newPreviewFile(tdlib, videoNote);
@@ -176,7 +176,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     if (TD.isSelfDestructTypeImmediately(message)) {
       if (newContent != null && newContent.getConstructor() == TdApi.MessageVideoNote.CONSTRUCTOR) {
         final var videoNote = ((TdApi.MessageVideoNote) newContent).videoNote;
-        if (videoNote.minithumbnail != null) {
+        if (ImageFileLocal.hasData(videoNote.minithumbnail)) {
           this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
           invalidatePreviewReceiver();
         }

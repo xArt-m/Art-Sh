@@ -78,6 +78,32 @@ class ShadTransport(
         }
     }
 
+    /**
+     * GET a URL and return the raw response bytes (GET semantics: works for
+     * static assets such as `avatarUrl`). Same headers/timeouts as [getTo];
+     * throws [ShadException.Server] for a non-2xx response and
+     * [ShadException.Network] when the host is unreachable. No fallback data.
+     */
+    fun fetchBytes(url: String): ByteArray {
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("Origin", ORIGIN)
+            .header("Referer", ORIGIN + "/")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw ShadException.Server("HTTP ${resp.code}", "HTTP_${resp.code}")
+                resp.body?.bytes() ?: ByteArray(0)
+            }
+        } catch (e: ShadException) {
+            throw e
+        } catch (e: Exception) {
+            throw ShadException.Network("Cannot fetch $url: ${e.message}")
+        }
+    }
+
     private fun parseStorages(data: JsonObject) {
         val stor = (data["storages"] ?: data["storage"])?.let {
             runCatching { it.jsonObject }.getOrNull()

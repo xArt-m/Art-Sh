@@ -698,14 +698,14 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     if (!isSameContent(this.previewSize != null ? this.previewSize.photo : null, previewSize != null ? previewSize.photo : null)) {
       this.previewSize = previewSize;
       setPreviewFile(minithumbnail, TD.toThumbnail(previewSize));
-    } else if (this.miniThumbnail == null && minithumbnail != null) {
+    } else if (this.miniThumbnail == null && ImageFileLocal.hasData(minithumbnail)) {
       miniThumbnail = new ImageFileLocal(minithumbnail);
       miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
     }
   }
 
   private void setPreviewFile (TdApi.Minithumbnail minithumbnail, TdApi.Thumbnail thumbnail) {
-    if (minithumbnail != null) {
+    if (ImageFileLocal.hasData(minithumbnail)) {
       miniThumbnail = new ImageFileLocal(minithumbnail);
       miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
     } else {

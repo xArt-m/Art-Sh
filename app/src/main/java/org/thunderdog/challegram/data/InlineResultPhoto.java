@@ -31,7 +31,7 @@ public class InlineResultPhoto extends InlineResult<TdApi.InlineQueryResultPhoto
   public InlineResultPhoto (BaseActivity context, Tdlib tdlib, TdApi.InlineQueryResultPhoto data) {
     super(context, tdlib, TYPE_PHOTO, data.id, data);
 
-    if (data.photo.minithumbnail != null) {
+    if (ImageFileLocal.hasData(data.photo.minithumbnail)) {
       this.miniThumbnail = new ImageFileLocal(data.photo.minithumbnail);
       this.miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
     }

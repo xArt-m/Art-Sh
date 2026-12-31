@@ -142,7 +142,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     } else if (doc.thumbnail != null) {
       hasPreview = true;
 
-      if (doc.minithumbnail != null) {
+      if (ImageFileLocal.hasData(doc.minithumbnail)) {
         miniThumbnail = new ImageFileLocal(doc.minithumbnail);
         miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
         miniThumbnail.setDecodeSquare(true);
@@ -198,7 +198,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     this.fullPreview = null;
     this.hasPreview = audio.albumCoverThumbnail != null && (Config.ALLOW_BOT_COVERS || context.getMessage().viaBotUserId == 0); // preventing shit covers from @music and other bots
     if (hasPreview) {
-      if (audio.albumCoverMinithumbnail != null) {
+      if (ImageFileLocal.hasData(audio.albumCoverMinithumbnail)) {
         miniThumbnail = new ImageFileLocal(audio.albumCoverMinithumbnail);
         miniThumbnail.setScaleType(ImageFile.CENTER_CROP);
         miniThumbnail.setDecodeSquare(true);

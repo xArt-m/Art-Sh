@@ -233,7 +233,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     super(context, embedded, quoteLevel);
     this.embedded = embedded;
     if (embedded.posterPhoto != null) {
-      if (embedded.posterPhoto.minithumbnail != null) {
+      if (ImageFileLocal.hasData(embedded.posterPhoto.minithumbnail)) {
         embeddedMiniThumbnail = new ImageFileLocal(embedded.posterPhoto.minithumbnail);
         embeddedMiniThumbnail.setScaleType(ImageFile.CENTER_CROP);
       }

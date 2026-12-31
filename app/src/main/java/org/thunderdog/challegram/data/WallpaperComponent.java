@@ -126,7 +126,7 @@ public class WallpaperComponent extends BaseComponent implements ClickHelper.Del
 
   private void updateBackground (TdApi.Document document) {
     if (document != null) {
-      if (document.minithumbnail != null) {
+      if (ImageFileLocal.hasData(document.minithumbnail)) {
         imageFileMinithumbnail = new ImageFileLocal(document.minithumbnail);
         imageFileMinithumbnail.setScaleType(ImageFile.CENTER_CROP);
         imageFileMinithumbnail.setDecodeSquare(true);

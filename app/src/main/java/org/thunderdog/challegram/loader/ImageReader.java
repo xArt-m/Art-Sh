@@ -174,6 +174,12 @@ public class ImageReader {
   }
 
   public static Bitmap readImage (ImageFile file, String path) {
+    // xArt Sh 1.11: a local file that has no path yet (avatar not downloaded,
+    // file deleted, or an empty minithumbnail) is not decodable. Return "no
+    // bitmap" instead of handing an empty path to the decoders.
+    if (path == null || path.isEmpty()) {
+      return null;
+    }
     boolean needSquare = file.needDecodeSquare();
 
     ImageFile exifFile;

@@ -169,7 +169,7 @@ public class MediaPreviewSimple extends MediaPreview {
     this.tdlib = tdlib;
     this.iconType = iconType;
     boolean blurContent = iconType != IconType.NONE;
-    if (minithumbnail != null) {
+    if (ImageFileLocal.hasData(minithumbnail)) {
       this.previewImage = new ImageFileLocal(minithumbnail);
       this.previewImage.setSize(size);
       this.previewImage.setScaleType(ImageFile.CENTER_CROP);
