@@ -13,6 +13,10 @@ import com.xart.sh.manager.data.ShadAccount
 import com.xart.sh.manager.data.AccountStatus
 import com.xart.sh.manager.shad.ShadException
 import com.xart.sh.manager.shad.ShadChatInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -22,6 +26,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import com.xart.sh.manager.shad.ShadMessageInfo
+import com.xart.sh.manager.shad.ShadSocket
 import kotlinx.coroutines.flow.first
 
 /**
@@ -247,6 +252,10 @@ class MessagingRepository(
                     }.awaitAll()
             }
             db.accountDao().upsert(account.copy(lastSyncAt = System.currentTimeMillis()))
+            // A successful sync proves this session is live: open the REAL
+            // Shad WebSocket so a new message wakes us immediately instead of
+            // waiting for the next poll. Failures here never fail the sync.
+            runCatching { startRealtime(account) }
             AppResult.Ok(Unit)
         } catch (e: ShadException) {
             if (e is ShadException.Auth) {
@@ -321,6 +330,71 @@ class MessagingRepository(
             list.map { acc -> async { runCatching { pollUpdates(acc) } } }.awaitAll()
         }
     }
+
+    // ------------------------------------------------------------------
+    // Real-time wake-up channel (Shad WebSocket)
+    // ------------------------------------------------------------------
+
+    private val sockets = java.util.concurrent.ConcurrentHashMap<String, ShadSocket>()
+
+    /** Repository-owned scope for real-time wake-ups (survives per-call scope). */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * In-app listeners woken for every REAL socket frame, keyed by account.
+     * The Telegram X adapter registers here so the visible chat updates at
+     * once; the listener still re-reads the server (never trusts the frame).
+     */
+    private val realtimeListeners = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    /** Registers the in-app wake-up for an account (the TGX slot). */
+    fun setRealtimeListener(accountId: String, listener: () -> Unit) {
+        realtimeListeners[accountId] = listener
+    }
+
+    fun clearRealtimeListener(accountId: String) {
+        realtimeListeners.remove(accountId)
+    }
+
+    /**
+     * Opens the REAL Shad WebSocket for one account. A socket frame is only a
+     * WAKE-UP: it never creates state — on any frame the account is re-read
+     * from the server with the same [pollUpdates] path (so nothing can appear
+     * that Shad did not actually return, and a bogus/unknown frame is inert).
+     */
+    fun startRealtime(account: ShadAccount) {
+        if (sockets.containsKey(account.id)) return
+        val token = accounts.authFor(account)
+        if (token.isBlank()) return
+        val sock = ShadSocket(
+            auth = token,
+            onFrame = { _ ->
+                scope.launch {
+                    // Real server re-read (the frame itself is never trusted as
+                    // state), then wake the visible UI so it refreshes at once.
+                    runCatching { pollUpdates(account) }
+                    runCatching { realtimeListeners[account.id]?.invoke() }
+                }
+            }
+        )
+        sockets[account.id] = sock
+        sock.start()
+    }
+
+    /** Closes the account's socket (logout / removal). */
+    fun stopRealtime(accountId: String) {
+        sockets.remove(accountId)?.stop()
+    }
+
+    /** Closes every socket (engine shutdown). */
+    fun stopAllRealtime() {
+        val all = sockets.values.toList()
+        sockets.clear()
+        all.forEach { runCatching { it.stop() } }
+    }
+
+    /** True when the account currently has a live socket object. */
+    fun hasRealtime(accountId: String): Boolean = sockets.containsKey(accountId)
 
     suspend fun syncHistory(account: ShadAccount, chatGuid: String, limit: Int = 50) {
         val client = accounts.clientFor(account)

@@ -51,6 +51,13 @@ class AccountManager(
     // DCs on every single operation. Evicted on logout/re-login.
     private val clients = java.util.concurrent.ConcurrentHashMap<String, ShadService>()
 
+    /**
+     * The account's REAL Shad auth token (from the encrypted SecureStore), used
+     * by the WebSocket wake-up channel. Empty when the account has no session.
+     * Never logged.
+     */
+    fun authFor(account: ShadAccount): String = secureStore.get(account.authRef).orEmpty()
+
     fun clientFor(account: ShadAccount): ShadService {
         val client = clients.getOrPut(account.id) {
             val auth = secureStore.get(account.authRef).orEmpty()

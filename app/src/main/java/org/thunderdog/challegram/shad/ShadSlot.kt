@@ -367,6 +367,17 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         emitMeUpdate(account)
         emit(TdApi.UpdateConnectionState(TdApi.ConnectionStateReady()))
         runCatching { runBlocking { syncChats(c, account, publish = true) } }
+        // Wake-up hook for the real Shad WebSocket: when the socket reports a
+        // change, re-read the server and publish the delta to the visible UI
+        // at once (the frame itself is never trusted as state).
+        runCatching {
+            c.messaging.setRealtimeListener(account.id) {
+                scope.launch {
+                    runCatching { syncChats(c, account, publish = true) }
+                    pollOnce(c, account)
+                }
+            }
+        }
         startReceivePolling(c, account)
     }
 
@@ -386,33 +397,44 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         receivePolling = true
         scope.launch {
             while (isActive && !disposed) {
-                delay(RECEIVE_POLL_MS)
+                // With a live Shad WebSocket the poll is only a safety net, so
+                // it runs rarely; without one it is the only receive path.
+                val hasSocket = runCatching { c.messaging.hasRealtime(account.id) }.getOrDefault(false)
+                delay(if (hasSocket) RECEIVE_POLL_WITH_SOCKET_MS else RECEIVE_POLL_MS)
                 if (disposed) break
-                try {
-                    val svc = c.accountManager.clientFor(account)
-                    // Light foreground poll: only the first (most recently
-                    // active) chats page, never the whole 2000-chat sync.
-                    val listed = svc.getChatsFirstPage()
-                    for (info in listed) {
-                        if (info.guid.isBlank()) continue
-                        val topId = info.lastMessageId
-                        if (topId.isBlank() || topId == "0") continue
-                        val known = lastDeliveredMessageId[info.guid]
-                        if (known == null) {
-                            // Watermark only — pre-existing history is loaded
-                            // through GetChatHistory, never replayed as new.
-                            lastDeliveredMessageId[info.guid] = topId
-                            continue
-                        }
-                        if (topId == known) continue
-                        deliverNewMessages(c, account, info)
-                    }
-                } catch (e: Throwable) {
-                    // Network loss / airplane mode: keep polling quietly; the
-                    // next successful pass delivers whatever really arrived.
-                    if (!disposed) Log.w(TAG, "receive poll failed: ${e.message}")
-                }
+                pollOnce(c, account)
             }
+        }
+    }
+
+    /**
+     * ONE real receive pass. Used by the polling loop AND by the WebSocket
+     * wake-up: only the first (most recently active) chats page is read and a
+     * chat is fetched only when its REAL `last_message_id` moved past the
+     * watermark, so no message is ever invented or delivered twice.
+     */
+    private suspend fun pollOnce(c: ShadEngineContainer, account: ShadAccount) {
+        try {
+            val svc = c.accountManager.clientFor(account)
+            val listed = svc.getChatsFirstPage()
+            for (info in listed) {
+                if (info.guid.isBlank()) continue
+                val topId = info.lastMessageId
+                if (topId.isBlank() || topId == "0") continue
+                val known = lastDeliveredMessageId[info.guid]
+                if (known == null) {
+                    // Watermark only — pre-existing history is loaded through
+                    // GetChatHistory, never replayed as "new".
+                    lastDeliveredMessageId[info.guid] = topId
+                    continue
+                }
+                if (topId == known) continue
+                deliverNewMessages(c, account, info)
+            }
+        } catch (e: Throwable) {
+            // Network loss / airplane mode: keep polling quietly; the next
+            // successful pass delivers whatever really arrived.
+            if (!disposed) Log.w(TAG, "receive poll failed: ${e.message}")
         }
     }
 
@@ -606,6 +628,9 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
         scope.launch {
             val id = shadAccountId
             if (id != null) {
+                // Close this account's real-time socket before the session
+                // goes away — never leave a socket for a logged-out account.
+                runCatching { c.messaging.stopRealtime(id) }
                 runCatching { c.accountManager.removeAccount(id) }
                 tgxAccountId?.let { adapter.unbindAccount(it, id) }
                 shadAccountId = null
@@ -2440,6 +2465,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
 
         /** Light foreground receive poll interval (getChats change detect). */
         const val RECEIVE_POLL_MS = 5_000L
+        /** Safety-net poll cadence while the real Shad WebSocket is connected. */
+        const val RECEIVE_POLL_WITH_SOCKET_MS = 60_000L
 
         /** Shad's real reaction emoji set (RubikaLib `ReactionsEmoji`, ids 1..72). */
         val SHAD_REACTION_EMOJIS: List<String> = listOf(

@@ -74,7 +74,14 @@ class ShadSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val engine = ShadEngineContainer.get()
         val accounts = engine.accountManager.accounts()
         for (account in accounts) {
-            runCatching { engine.messaging.syncAccount(account) }
+            // Light poll first (real server state, cheapest path) and only
+            // then the full sync when the account has never been synced. This
+            // keeps the background worker from re-reading every chat each run
+            // while still catching up on a cold start.
+            runCatching { engine.messaging.pollUpdates(account) }
+            if (account.lastSyncAt <= 0L) {
+                runCatching { engine.messaging.syncAccount(account) }
+            }
         }
         return Result.success()
     }
