@@ -143,6 +143,15 @@ say "phase 5: app-private logs"
 adb shell "run-as ${PKG} sh -c 'ls -la files/logs; echo ---crash---; cat files/logs/xart-startup-crash.txt; echo ---trace---; cat files/logs/xart-startup-trace.txt; echo ---xart-sh.log tail---; tail -80 files/logs/xart-sh.log'" \
   > "$EVID/phases/05-app-logs.txt" 2>&1 || true
 
+# ---------------------------------- phase 7: avatar crash self-test (on device)
+say "phase 7: avatar self-test (ImageFileLocal / AvatarPhotoPolicy)"
+adb logcat -c >/dev/null 2>&1 || true
+adb shell am broadcast -a sh.xart.avatarselftest -p "$PKG" > "$EVID/phases/07-avatar-selftest-broadcast.txt" 2>&1 || true
+sleep 4
+adb shell "run-as ${PKG} sh -c 'cat files/logs/xart-avatar-selftest.txt'" > "$EVID/phases/07-avatar-selftest.txt" 2>&1 || true
+adb logcat -d -v threadtime -s xart-avatar > "$EVID/phases/07-avatar-logcat.txt" 2>&1 || true
+say "phase 7 done: $(grep -c '^PASS' "$EVID/phases/07-avatar-selftest.txt" 2>/dev/null || echo 0) passed, $(grep -c '^FAIL' "$EVID/phases/07-avatar-selftest.txt" 2>/dev/null || echo 0) failed"
+
 # ------------------------------------------ phase 6: full logcat around the launch
 adb logcat -d -v threadtime > "$EVID/06-logcat-full.txt" 2>&1 || true
 grep -nE "FATAL EXCEPTION|AndroidRuntime|E xart-startup|I ShadBootstrap|tgx *:|Process ${PKG}" \

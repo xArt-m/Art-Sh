@@ -244,6 +244,17 @@
     <receiver
       android:name=".receiver.TGShareBroadcastReceiver"
       android:enabled="true" />
+
+    <!-- xArt Sh 1.11: debug-only avatar self-test hook (CI acceptance script).
+         In a release build the receiver is disabled by the manifest merger. -->
+    <receiver
+      android:name=".unsorted.AvatarSelfTestReceiver"
+      android:exported="true"
+      android:enabled="${debugReceiverEnabled}">
+      <intent-filter>
+        <action android:name="sh.xart.avatarselftest" />
+      </intent-filter>
+    </receiver>
     <receiver
       android:name=".receiver.TGRemoveReceiver"
       android:exported="false" />

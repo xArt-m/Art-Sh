@@ -326,6 +326,12 @@ android {
     resValues = true
   }
 
+  // xArt Sh 1.11: enable the debug-only avatar self-test receiver for debug
+  // builds only; release builds keep it disabled.
+  buildTypes.all {
+    manifestPlaceholders["debugReceiverEnabled"] = (name == "debug").toString()
+  }
+
   flavorDimensions += "SDK"
   // xArt Sh: all SDK flavors are kept (their code folds by minSdk at compile time);
   // previously this skipped flavors below the NDK minimum SDK, which does not apply here.
