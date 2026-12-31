@@ -1,0 +1,6 @@
+--- /tmp/apk ---
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-armeabi-v7a-debug.apk 69719111
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-arm64-v8a-debug.apk 70130139
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x86-debug.apk 70473091
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x64-debug.apk 70457815
+picked=[/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x64-debug.apk]

@@ -1,0 +1,11 @@
+--- am force-stop ---
+--- pid after force-stop ---
+phase2-after-stop pid=[]
+--- relaunch ---
+Starting: Intent { cmp=com.xart.sh.manager/org.thunderdog.challegram.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.xart.sh.manager/org.thunderdog.challegram.MainActivity
+TotalTime: 2218
+WaitTime: 2221
+Complete
