@@ -47,14 +47,32 @@ progress "script start; pwd=$(pwd); apk dir=${APK_DIR}"
   find "$APK_DIR" -name '*.apk' -printf '%p %s bytes\n' 2>&1 | head -20
 } > "$EVID/00-apk.txt"
 
-APK="$(find "$APK_DIR" -name '*.apk' 2>/dev/null | grep -iE 'x64|x86_64|x86' | head -1 || true)"
+# The API-34 google_apis x86_64 image reports abilist "x86_64,arm64-v8a", so a
+# 32-bit "-x86-" APK fails with INSTALL_FAILED_NO_MATCHING_ABIS. Prefer -x64-.
+APK="$(find "$APK_DIR" -name '*.apk' 2>/dev/null | grep -E -- '-(x64|x86_64)-' | head -1 || true)"
+if [ -z "$APK" ]; then
+  APK="$(find "$APK_DIR" -name '*.apk' 2>/dev/null | grep -iE 'x86' | head -1 || true)"
+fi
 if [ -z "$APK" ]; then
   APK="$(find "$APK_DIR" -name '*.apk' 2>/dev/null | head -1 || true)"
 fi
 echo "picked: [${APK}]" >> "$EVID/00-apk.txt"
 progress "apk picked: [${APK}]"
 
+# --------------------------------------------- device already attached?
+# (reactivecircus/android-emulator-runner boots the AVD and calls this script)
+adb start-server >/dev/null 2>&1 || true
+ATTACHED="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}' | head -1)"
+if [ -n "$ATTACHED" ]; then
+  progress "using already-booted device ${ATTACHED}"
+  # capture-only mode: skip SDK/AVD/emulator boot entirely
+  SKIP_BOOT=1
+else
+  SKIP_BOOT=0
+fi
+
 # ------------------------------------------------------------- SDK / emulator
+if [ "$SKIP_BOOT" = "0" ]; then
 SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 if [ -z "${SDK:-}" ] || [ ! -d "$SDK" ]; then
   SDK="$HOME/android-sdk"
@@ -77,17 +95,35 @@ fi
 
 ls -l /dev/kvm 2>&1 | head -3 >> "$EVID/progress.txt" || true
 
-progress "creating AVD"
-echo no | avdmanager create avd -n smoke -k "$IMAGE" --force > "$EVID/01-avdmanager.txt" 2>&1 || true
-
-progress "starting emulator"
-emulator -avd smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
-  -no-snapshot -memory 3072 -no-metrics > "$EVID/01-emulator.log" 2>&1 &
-EMU_PID=$!
-
 adb start-server >/dev/null 2>&1 || true
-progress "waiting for device"
-timeout 300 adb wait-for-device || progress "adb wait-for-device timed out"
+EMU_PID=""
+RUNNING="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}' | head -1)"
+
+if [ -n "$RUNNING" ]; then
+  progress "device already attached: ${RUNNING}"
+else
+  progress "creating AVD"
+  printf 'no\n' | timeout 120 avdmanager create avd --force -n smoke -k "$IMAGE" \
+      --abi x86_64 --device "pixel_2" > "$EVID/01-avdmanager.txt" 2>&1 || true
+  if [ ! -f "$HOME/.android/avd/smoke.ini" ]; then
+    progress "avdmanager produced no AVD; writing the AVD files manually"
+    mkdir -p "$HOME/.android/avd/smoke.avd"
+    printf 'avd.ini.encoding=UTF-8\npath=%s/.android/avd/smoke.avd\npath.rel=avd/smoke.avd\ntarget=android-%s\n' \
+      "$HOME" "$API" > "$HOME/.android/avd/smoke.ini"
+    printf 'abi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.density=420\nhw.lcd.height=1920\nhw.lcd.width=1080\nhw.ramSize=3072\nimage.sysdir.1=system-images/android-%s/google_apis/x86_64/\ntag.id=google_apis\ntag.display=Google APIs\ndisk.dataPartition.size=6G\n' \
+      "$API" > "$HOME/.android/avd/smoke.avd/config.ini"
+  fi
+  echo "--- avd dir ---" >> "$EVID/01-avdmanager.txt"
+  ls -la "$HOME/.android/avd" >> "$EVID/01-avdmanager.txt" 2>&1 || true
+
+  progress "starting emulator"
+  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
+    -no-snapshot -memory 3072 -no-metrics > "$EVID/01-emulator.log" 2>&1 &
+  EMU_PID=$!
+
+  progress "waiting for device"
+  timeout 300 adb wait-for-device || progress "adb wait-for-device timed out"
+fi
 
 BOOTED=0
 for i in $(seq 1 120); do
@@ -99,6 +135,8 @@ done
 
 adb shell getprop ro.build.version.sdk >> "$EVID/00-apk.txt" 2>&1 || true
 adb shell getprop ro.product.cpu.abilist >> "$EVID/00-apk.txt" 2>&1 || true
+
+fi
 
 # --------------------------------------------------------------------- install
 progress "installing apk"
@@ -144,5 +182,5 @@ echo "== progress =="; cat "$EVID/progress.txt"
 echo "== relevant logcat (first 150) =="; head -150 "$EVID/07-logcat-relevant.txt" 2>/dev/null || true
 
 adb emu kill >/dev/null 2>&1 || true
-kill "$EMU_PID" >/dev/null 2>&1 || true
+if [ -n "$EMU_PID" ]; then kill "$EMU_PID" >/dev/null 2>&1 || true; fi
 progress "emulator stopped"

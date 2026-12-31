@@ -275,16 +275,28 @@ jobs:
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           ls -l /dev/kvm || echo "no /dev/kvm (emulator will be slow)"
 
-      - name: Run the APK on an emulator and capture logcat
+      - name: Boot emulator and run the APK (capture logcat)
         continue-on-error: true
+        timeout-minutes: 50
+        uses: reactivecircus/android-emulator-runner@v2
         env:
           EVID: /tmp/evidence
           APK_DIR: /tmp/apk
           PACKAGE_ID: com.xart.sh.manager
           EMU_API: "34"
-        run: |
-          chmod +x tools/ci/emulator_smoke.sh
-          bash tools/ci/emulator_smoke.sh
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
+          script: |
+            set +e
+            # The runner has already booted the device: install + launch + capture.
+            bash tools/ci/emulator_smoke.sh 2>&1 | tee /tmp/evidence/run.log || true
+            echo "--- progress ---"; cat /tmp/evidence/progress.txt 2>/dev/null || true
 
       - name: Commit evidence to the current branch (docs/ci-evidence)
         if: always()
