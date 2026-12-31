@@ -90,44 +90,44 @@ jobs:
           set -o pipefail
           ./gradlew :app:testLatestDebugUnitTest --stacktrace --no-daemon 2>&1 | tee /tmp/test.log
           echo "--- test results ---"
-          TOTAL_TESTS=0; TOTAL_FAIL=0; TOTAL_ERR=0; TOTAL_SKIP=0
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            line="$(grep -oE 'tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f" | head -1)"
-            echo "$(basename "$f"): $line"
-            n="$(echo "$line" | sed -E 's/.*tests="([0-9]+)".*/\1/')"
-            s="$(echo "$line" | sed -E 's/.*skipped="([0-9]+)".*/\1/')"
-            fa="$(echo "$line" | sed -E 's/.*failures="([0-9]+)".*/\1/')"
-            e="$(echo "$line" | sed -E 's/.*errors="([0-9]+)".*/\1/')"
-            TOTAL_TESTS=$((TOTAL_TESTS + ${n:-0})); TOTAL_SKIP=$((TOTAL_SKIP + ${s:-0}))
-            TOTAL_FAIL=$((TOTAL_FAIL + ${fa:-0})); TOTAL_ERR=$((TOTAL_ERR + ${e:-0}))
-          done < <(find app/build/test-results -name '*.xml' 2>/dev/null)
-          echo "TOTAL tests=$TOTAL_TESTS skipped=$TOTAL_SKIP failures=$TOTAL_FAIL errors=$TOTAL_ERR"
+          mkdir -p docs/ci-evidence/run-${GITHUB_RUN_NUMBER}
+          python3 - <<'PY' | tee docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/unit-tests.txt
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+          print("run=" + os.environ.get("GITHUB_RUN_NUMBER", "?"))
+          print("commit=" + os.environ.get("GITHUB_SHA", "?"))
+          tot = {"tests": 0, "skipped": 0, "failures": 0, "errors": 0}
+          for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True)):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as ex:
+                  print("%s: unparseable (%s)" % (os.path.basename(f), ex)); continue
+              a = root.attrib
+              vals = {k: int(a.get(k, 0)) for k in tot}
+              for k in tot: tot[k] += vals[k]
+              print("%s: tests=%d skipped=%d failures=%d errors=%d" % (
+                  os.path.basename(f), vals["tests"], vals["skipped"], vals["failures"], vals["errors"]))
+              for tc in root.iter("testcase"):
+                  for bad in list(tc.iter("failure")) + list(tc.iter("error")):
+                      print("  FAILED %s.%s: %s" % (tc.get("classname"), tc.get("name"), (bad.get("message") or "").strip()))
+          print("TOTAL tests=%d skipped=%d failures=%d errors=%d" % (
+              tot["tests"], tot["skipped"], tot["failures"], tot["errors"]))
+          sys.exit(1 if (tot["failures"] or tot["errors"]) else 0)
+          PY
           {
             echo "### Unit tests (run ${GITHUB_RUN_NUMBER})"
             echo ''
             echo '```'
-            echo "TOTAL tests=$TOTAL_TESTS skipped=$TOTAL_SKIP failures=$TOTAL_FAIL errors=$TOTAL_ERR"
+            cat docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/unit-tests.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p docs/ci-evidence/run-${GITHUB_RUN_NUMBER}
-          {
-            echo "commit=${GITHUB_SHA}"
-            echo "run=${GITHUB_RUN_NUMBER}"
-            echo "TOTAL tests=$TOTAL_TESTS skipped=$TOTAL_SKIP failures=$TOTAL_FAIL errors=$TOTAL_ERR"
-            find app/build/test-results -name '*.xml' -exec sh -c 'for f; do echo "$(basename "$f"): $(grep -oE "tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"" "$f" | head -1)"; done' sh {} + || true
-          } > docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/unit-tests.txt
-          # Commit the unit-test evidence right here so it is checkable from the repo.
-          if [ -n "${GITHUB_ACTIONS:-}" ]; then
-            git config user.name "xArt CI" || true
-            git config user.email "ci@xart.local" || true
-            git add docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/unit-tests.txt || true
-            git commit -q -m "ci: unit-test evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
-            for attempt in 1 2 3; do
-              if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then break; fi
-              sleep 5
-            done
-          fi
+          git config user.name "xArt CI" || true
+          git config user.email "ci@xart.local" || true
+          git add docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/unit-tests.txt || true
+          git commit -q -m "ci: unit-test evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
+          for attempt in 1 2 3; do
+            if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then break; fi
+            sleep 5
+          done
 
       - name: Locate the debug APK
         if: success()
