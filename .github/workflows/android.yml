@@ -215,13 +215,13 @@ jobs:
         run: |
           grep -E "^e: |Unresolved|error:" /tmp/build.log | sort -u | sed -n '141,150p' | while IFS= read -r l; do echo "::error::$l"; done || true
 
-  emulator-smoke:
+  device-test:
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.smoke_test
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       PACKAGE_ID: com.xart.sh.manager
     steps:
@@ -235,55 +235,27 @@ jobs:
           name: xArt-Sh-1.11-debug
           path: /tmp/apk
 
-      - name: Locate the emulator-arch APK
+      - name: Pick an x86_64 APK
         id: pick
-        continue-on-error: true
         run: |
-          echo "--- tree of /tmp/apk ---"
-          find /tmp/apk -maxdepth 6 -printf '%y %p %s\n' | head -60 || true
-          APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | grep -iE 'x64|x86_64|x86' | head -1 || true)"
-          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' -printf '%p\n' 2>/dev/null | head -1 || true)"; fi
-          echo "chosen=[$APK]"
+          mkdir -p /tmp/evidence
+          APK="$(find /tmp/apk -name '*.apk' | grep -E -- '-(x64|x86_64)-' | head -1 || true)"
+          if [ -z "$APK" ]; then APK="$(find /tmp/apk -name '*.apk' | head -1 || true)"; fi
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          { echo "--- /tmp/apk ---"; find /tmp/apk -name '*.apk' -printf '%p %s\n';
+            echo "picked=[$APK]"; } > /tmp/evidence/00-apk.txt
+          cat /tmp/evidence/00-apk.txt
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
-
-      - name: Ensure Android SDK (emulator + system image) for the smoke job
-        run: |
-          set -e
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ -z "${SDK:-}" ] || [ ! -d "$SDK" ]; then SDK="$HOME/android-sdk"; fi
-          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
-          mkdir -p "$SDK/cmdline-tools/latest"
-          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ] && ! command -v sdkmanager >/dev/null 2>&1; then
-            curl -sSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
-            rm -rf /tmp/clt && mkdir -p /tmp/clt
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/clt
-            cp -r /tmp/clt/cmdline-tools/* "$SDK/cmdline-tools/latest/"
-          fi
-          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-          echo "$SDK/emulator" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" 2>&1 | tail -20 || true
-          ls "$SDK/emulator/emulator" "$SDK/platform-tools/adb" || true
-          ls "$SDK/system-images/android-34/google_apis" || true
 
       - name: Enable KVM
         run: |
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           ls -l /dev/kvm || echo "no /dev/kvm (emulator will be slow)"
 
-      - name: Boot emulator and run the APK (capture logcat)
+      - name: Boot emulator and run the on-device acceptance test
         continue-on-error: true
-        timeout-minutes: 50
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          EVID: /tmp/evidence
-          APK_DIR: /tmp/apk
-          PACKAGE_ID: com.xart.sh.manager
-          EMU_API: "34"
         with:
           api-level: 34
           target: google_apis
@@ -294,29 +266,29 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
           script: |
             set +e
-            # The runner has already booted the device: install + launch + capture.
-            bash tools/ci/emulator_smoke.sh 2>&1 | tee /tmp/evidence/run.log || true
+            export EVID=/tmp/evidence
+            bash tools/ci/device_test.sh 2>&1 | tee /tmp/evidence/run.log || true
             echo "--- progress ---"; cat /tmp/evidence/progress.txt 2>/dev/null || true
 
       - name: Commit evidence to the current branch (docs/ci-evidence)
         if: always()
         run: |
           set +e
-          ls -la /tmp/evidence 2>&1 | head -30
-          mkdir -p "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}"
-          cp /tmp/evidence/* "docs/ci-evidence/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null
           D="docs/ci-evidence/run-${GITHUB_RUN_NUMBER}"
+          mkdir -p "$D/phases"
+          cp -r /tmp/evidence/. "$D/" 2>/dev/null
           if [ -f "$D/06-logcat-full.txt" ]; then
             tail -c 400000 "$D/06-logcat-full.txt" > "$D/06-logcat-tail.txt"
             rm -f "$D/06-logcat-full.txt"
           fi
+          ls -la "$D" "$D/phases"
           git config user.email "ci@xart.sh"
           git config user.name "xArt Sh CI"
           for attempt in 1 2 3 4 5; do
             git fetch -q origin "${GITHUB_REF_NAME}"
             git reset -q --mixed "origin/${GITHUB_REF_NAME}"
             git add -f docs/ci-evidence
-            git commit -q -m "ci: start-up evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
+            git commit -q -m "ci: device-test evidence run ${GITHUB_RUN_NUMBER} [skip ci]" || true
             if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then
               echo "evidence pushed on attempt ${attempt}"
               break
@@ -324,15 +296,20 @@ jobs:
             echo "push attempt ${attempt} failed, retrying"
             sleep 5
           done
-          git log --oneline -2
 
       - name: Evidence summary
         if: always()
         run: |
           {
-            echo "## Startup smoke evidence (run ${GITHUB_RUN_NUMBER})"
-            echo '### am start'; echo '```'; cat /tmp/evidence/04-am-start.txt 2>/dev/null || true; echo '```'
-            echo '### process alive after 30s'; echo '```'; cat /tmp/evidence/05-pid-after-30s.txt 2>/dev/null || true; echo '```'
-            echo '### relevant logcat'; echo '```'; head -200 /tmp/evidence/07-logcat-relevant.txt 2>/dev/null || true; echo '```'
-            echo '### app-side startup logs'; echo '```'; cat /tmp/evidence/09-app-logs.txt 2>/dev/null || true; echo '```'
+            echo "## On-device acceptance test (run ${GITHUB_RUN_NUMBER})"
+            for f in 01-cold-start 01-cold-result 02-relaunch 02-relaunch-result 03-bg-fg-result 04-rotation 05-app-logs; do
+              if [ -f "/tmp/evidence/phases/$f.txt" ]; then
+                echo "### $f"; echo '```'; head -80 "/tmp/evidence/phases/$f.txt" || true; echo '```'
+              fi
+            done
+            if [ -f /tmp/evidence/phases/01-home.xml ]; then
+              echo "### home-screen UI text"; echo '```'
+              grep -oE 'text="[^"]+"' /tmp/evidence/phases/01-home.xml | sort -u | head -40 || true
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
