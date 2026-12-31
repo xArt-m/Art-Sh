@@ -108,9 +108,7 @@ class ShadTransport(
     }
 
     private fun parseSockets(data: JsonObject) {
-        val arr = data["default_sockets"]?.let { runCatching { it.jsonArray }.getOrNull() } ?: return
-        val urls = arr.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
-            .filter { it.startsWith("wss://") || it.startsWith("ws://") }
+        val urls = socketUrlsFrom(data)
         if (urls.isNotEmpty()) socketUrls = urls
     }
 
@@ -241,5 +239,25 @@ class ShadTransport(
             "https://shadmessenger180.iranlms.ir",
             "https://shadmessenger152.iranlms.ir"
         )
+
+        /**
+         * Extracts the REAL socket hosts from a getDCs/getDC response body
+         * (`data.default_sockets`). Pure so it can be unit-tested; returns an
+         * empty list when the server does not send usable ws:// / wss:// URLs.
+         */
+        fun socketUrlsFrom(data: JsonObject): List<String> {
+            val arr = data["default_sockets"]?.let { runCatching { it.jsonArray }.getOrNull() }
+                ?: return emptyList()
+            return arr.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
+                .filter { it.startsWith("wss://") || it.startsWith("ws://") }
+        }
+
+        /** Same, from a full response envelope (`{data:{...}}` or bare data). */
+        fun socketUrlsFromEnvelope(body: String): List<String> = runCatching {
+            val json = Json { ignoreUnknownKeys = true; isLenient = true }
+            val root = json.parseToJsonElement(body).jsonObject
+            val data = root["data"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: root
+            socketUrlsFrom(data)
+        }.getOrDefault(emptyList())
     }
 }

@@ -421,4 +421,54 @@ class ShadPolicyTest {
     fun findSpans_noneWhenNoLocalDigits() {
         assertTrue(ShadPolicy.findLocalDigitSpans("hello 1234").isEmpty())
     }
+
+    // ---------------- socket host discovery (default_sockets) ----------------
+
+    @Test
+    fun getDcsResponse_socketHostsAreParsed() {
+        // Shape taken from the live getDCs response (docs, §2): the engine must
+        // connect to the hosts the SERVER returns, not only to constants.
+        val body = """
+            {"status":"OK","status_det":"OK","data":{
+              "default_api_urls":["https://shadmessenger125.iranlms.ir"],
+              "default_sockets":["wss://shsocket5.iranlms.ir:80",
+                                 "wss://shsocket1.iranlms.ir:80",
+                                 "wss://shsocket13.iranlms.ir:80"],
+              "storages":{"501":"https://shstorage501.iranlms.ir/GetFile.ashx"}
+            }}
+        """.trimIndent()
+        val urls = com.xart.sh.manager.shad.ShadTransport.socketUrlsFromEnvelope(body)
+        assertEquals(
+            listOf(
+                "wss://shsocket5.iranlms.ir:80",
+                "wss://shsocket1.iranlms.ir:80",
+                "wss://shsocket13.iranlms.ir:80"
+            ),
+            urls
+        )
+    }
+
+    @Test
+    fun socketList_nonWebSocketEntriesAreIgnored() {
+        val body = """
+            {"data":{"default_sockets":["https://not-a-socket.example",
+                                        "  wss://shsocket7.iranlms.ir:80  ",
+                                        "ws://shsocket9.iranlms.ir:80",
+                                        123, null]}}
+        """.trimIndent()
+        assertEquals(
+            listOf("wss://shsocket7.iranlms.ir:80", "ws://shsocket9.iranlms.ir:80"),
+            com.xart.sh.manager.shad.ShadTransport.socketUrlsFromEnvelope(body)
+        )
+    }
+
+    @Test
+    fun missingOrBrokenSocketList_isEmptyNotInvented() {
+        assertEquals(emptyList<String>(),
+            com.xart.sh.manager.shad.ShadTransport.socketUrlsFromEnvelope("""{"status":"OK","data":{}}"""))
+        assertEquals(emptyList<String>(),
+            com.xart.sh.manager.shad.ShadTransport.socketUrlsFromEnvelope("not json at all"))
+        assertEquals(emptyList<String>(),
+            com.xart.sh.manager.shad.ShadTransport.socketUrlsFromEnvelope("""{"data":{"default_sockets":[]}}"""))
+    }
 }
