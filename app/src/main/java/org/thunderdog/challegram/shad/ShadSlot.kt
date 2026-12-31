@@ -1888,7 +1888,8 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             val meta = chat?.let { chatInfoCache[it.shadGuid] }
             val info = runCatching { c.accountManager.clientFor(acc).getUserInfo(guid) }.getOrNull()
             val full = TdApi.UserFullInfo()
-            full.bio = info?.bio ?: ""
+            // UserFullInfo.bio is a FormattedText in this TDLib.
+            full.bio = TdApi.FormattedText(info?.bio ?: "", emptyArray())
             val file = avatarFile(info?.avatar ?: meta?.avatar)
             if (file != null) {
                 full.photo = chatPhotoOf(file, 0)
