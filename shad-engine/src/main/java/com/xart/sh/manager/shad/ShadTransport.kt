@@ -34,6 +34,9 @@ class ShadTransport(
 ) {
     @Volatile var apiUrls: List<String> = DEFAULT_API_URLS
     @Volatile private var storageUrls: Map<String, String> = emptyMap()
+    /** Socket hosts as returned by the server (`default_sockets`); empty until discovery. */
+    @Volatile var socketUrls: List<String> = emptyList()
+        private set
     private val index = AtomicInteger(0)
 
     fun urlsInOrder(): List<String> {
@@ -104,6 +107,13 @@ class ShadTransport(
         }
     }
 
+    private fun parseSockets(data: JsonObject) {
+        val arr = data["default_sockets"]?.let { runCatching { it.jsonArray }.getOrNull() } ?: return
+        val urls = arr.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
+            .filter { it.startsWith("wss://") || it.startsWith("ws://") }
+        if (urls.isNotEmpty()) socketUrls = urls
+    }
+
     private fun parseStorages(data: JsonObject) {
         val stor = (data["storages"] ?: data["storage"])?.let {
             runCatching { it.jsonObject }.getOrNull()
@@ -126,6 +136,7 @@ class ShadTransport(
             val root = json.parseToJsonElement(raw).jsonObject
             val data = root["data"]?.jsonObject ?: root
             parseStorages(data)
+            parseSockets(data)
             val apiMap = data["API"]?.let { runCatching { it.jsonObject }.getOrNull() }
             if (apiMap != null && apiMap.isNotEmpty()) {
                 val ordered = LinkedHashSet<String>()
@@ -161,6 +172,7 @@ class ShadTransport(
             val root = json.parseToJsonElement(raw).jsonObject
             val data = root["data"]?.jsonObject ?: root
             parseStorages(data)
+            parseSockets(data)
             val urls = data["default_api_urls"]?.let { el ->
                 runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.content } }.getOrNull()
             } ?: emptyList()

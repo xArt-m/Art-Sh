@@ -45,6 +45,8 @@ class ShadSocket(
     private val auth: String,
     private val onFrame: (String) -> Unit,
     private val onState: (connected: Boolean) -> Unit = {},
+    /** Socket hosts discovered by the server (`default_sockets`); empty -> [SOCKET_URLS]. */
+    private val urls: List<String> = emptyList(),
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS) // long-lived socket
@@ -72,7 +74,8 @@ class ShadSocket(
 
     private fun connect(attempt: Int) {
         if (stopped.get()) return
-        val url = SOCKET_URLS[attempt % SOCKET_URLS.size]
+        val pool = urls.ifEmpty { SOCKET_URLS }
+        val url = pool[attempt % pool.size]
         val request = Request.Builder()
             .url(url)
             .header("Origin", ShadTransport.ORIGIN)
@@ -139,7 +142,8 @@ class ShadSocket(
     }
 
     companion object {
-        /** Live socket hosts (from getDCs); rotated on reconnect. */
+        /** Fallback socket hosts (from getDCs); rotated on reconnect. The engine
+         *  feeds the server-returned `default_sockets` through [urls] when available. */
         val SOCKET_URLS = listOf(
             "wss://shsocket5.iranlms.ir:80",
             "wss://shsocket1.iranlms.ir:80",

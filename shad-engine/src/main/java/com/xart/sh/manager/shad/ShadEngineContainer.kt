@@ -46,7 +46,8 @@ class ShadEngineContainer(context: Context, notifier: MessagingRepository.ChatNo
         db = database,
         accounts = accountManager,
         notifier = notifier,
-        prefs = preferences
+        prefs = preferences,
+        transport = transport
     )
 
     companion object {

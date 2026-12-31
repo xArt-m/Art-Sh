@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import com.xart.sh.manager.shad.ShadMessageInfo
 import com.xart.sh.manager.shad.ShadSocket
+import com.xart.sh.manager.shad.ShadTransport
 import kotlinx.coroutines.flow.first
 
 /**
@@ -40,7 +41,9 @@ class MessagingRepository(
     private val db: AppDatabase,
     private val accounts: AccountManager,
     private val notifier: ChatNotifier? = null,
-    private val prefs: PreferencesStore? = null
+    private val prefs: PreferencesStore? = null,
+    /** Transport used only to read the discovered `default_sockets` host list. */
+    private val transport: ShadTransport? = null
 ) {
     /**
      * Bridge implemented by the app layer (Android notifications are a UI concern).
@@ -369,6 +372,7 @@ class MessagingRepository(
         val wasEmpty = sockets.isEmpty()
         val sock = ShadSocket(
             auth = token,
+            urls = runCatching { transport?.socketUrls ?: emptyList() }.getOrDefault(emptyList()),
             onFrame = { _ ->
                 scope.launch {
                     // Real server re-read (the frame itself is never trusted as
