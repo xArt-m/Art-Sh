@@ -85,7 +85,7 @@ jobs:
           ./gradlew :app:processLatestDebugMainManifest --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
           ./gradlew :app:assembleLatestDebug --stacktrace --no-daemon 2>&1 | tee -a /tmp/build.log
 
-      - name: Run unit tests (regression: chat-list avatar / ImageFileLocal)
+      - name: Run unit tests for the chat-list avatar regression
         run: |
           set -o pipefail
           ./gradlew :app:testLatestDebugUnitTest --stacktrace --no-daemon 2>&1 | tee /tmp/test.log
