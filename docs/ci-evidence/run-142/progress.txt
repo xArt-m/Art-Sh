@@ -1,0 +1,12 @@
+01:53:17 phase 1: fresh install + cold start
+01:53:51 phase 1 done
+01:53:51 phase 2: force-stop + relaunch
+01:54:12 phase 2 done
+01:54:12 phase 3: background -> foreground
+01:54:27 phase 3 done
+01:54:27 phase 4: rotation
+01:54:40 phase 4 done
+01:54:40 phase 5: app-private logs
+01:54:41 all phases done
+01:54:41 phase 6: tap Start Messaging
+01:54:57 phase 6 done

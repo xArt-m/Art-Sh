@@ -1,0 +1,8 @@
+--- alive ---
+phase2 pid=[4715]
+--- top activity ---
+    topResumedActivity=ActivityRecord{ed8363c u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t9}
+  ResumedActivity: ActivityRecord{ed8363c u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t9}
+--- fatals ---
+--- screenshot ---
+02-relaunch.png 50681 bytes
