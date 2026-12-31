@@ -422,15 +422,17 @@ internal class ShadSlot(private val slotId: Int, private val adapter: ShadAdapte
             lastDeliveredMessageId[guid] = info.lastMessageId
             return
         }
-        val ordered = newestFirst.reversed()
-        val topReal = ordered.last()
+        // `newestFirst` is already newest→oldest (the order Telegram X keeps in
+        // its local window). The newest of the batch is the chat's real top.
+        val topReal = newestFirst.first()
         loadedHistory.compute(guid) { _, old ->
             val existing = old ?: emptyList()
             val existingIds = existing.map { it.id }.toSet()
-            (ordered.filter { it.id !in existingIds }.reversed() + existing).distinctBy { it.id }
+            (newestFirst.filter { it.id !in existingIds } + existing).distinctBy { it.id }
         }
         lastDeliveredMessageId[guid] = info.lastMessageId
-        for (msg in ordered) {
+        // Deliver oldest-first so listeners see the conversation in order.
+        for (msg in newestFirst.reversed()) {
             emit(TdApi.UpdateNewMessage(msg))
         }
         // Real unread state from the server's own count.
