@@ -366,6 +366,7 @@ class MessagingRepository(
         if (sockets.containsKey(account.id)) return
         val token = accounts.authFor(account)
         if (token.isBlank()) return
+        val wasEmpty = sockets.isEmpty()
         val sock = ShadSocket(
             auth = token,
             onFrame = { _ ->
@@ -379,11 +380,13 @@ class MessagingRepository(
         )
         sockets[account.id] = sock
         sock.start()
+        if (wasEmpty) runCatching { onRealtimeStarted?.invoke() }
     }
 
     /** Closes the account's socket (logout / removal). */
     fun stopRealtime(accountId: String) {
         sockets.remove(accountId)?.stop()
+        if (sockets.isEmpty()) runCatching { onRealtimeStopped?.invoke() }
     }
 
     /** Closes every socket (engine shutdown). */
@@ -391,10 +394,19 @@ class MessagingRepository(
         val all = sockets.values.toList()
         sockets.clear()
         all.forEach { runCatching { it.stop() } }
+        if (all.isNotEmpty()) runCatching { onRealtimeStopped?.invoke() }
     }
 
     /** True when the account currently has a live socket object. */
     fun hasRealtime(accountId: String): Boolean = sockets.containsKey(accountId)
+
+    /**
+     * Optional app-layer hooks: called when the FIRST socket opens and when the
+     * LAST one closes. The app starts/stops its background service here so a
+     * connected socket is not killed the moment the app is backgrounded.
+     */
+    var onRealtimeStarted: (() -> Unit)? = null
+    var onRealtimeStopped: (() -> Unit)? = null
 
     suspend fun syncHistory(account: ShadAccount, chatGuid: String, limit: Int = 50) {
         val client = accounts.clientFor(account)
