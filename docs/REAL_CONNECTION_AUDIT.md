@@ -208,9 +208,37 @@ real receive loop, real reactions), `ShadPolicy.kt` (new, unit-tested mapping),
 3. **`access[]` semantics in `getChats` vs `getChatsByID`**: only a live
    response can confirm which list carries the per-account rights; the code
    handles both and treats a missing field as unknown (never as allowed).
-4. **Receive latency** is the poll interval (5 s) because the Shad change feed
-   is a WebSocket the engine does not yet speak; polling `getChats` is the
-   honest fallback available in the API catalogue.
+4. **Receive latency** — the engine now opens the real Shad WebSocket
+   (`wss://shsocket{5,1,13}.iranlms.ir:80`, `handShake` with `api_version:"5"`
+   and the session `auth`) on every successful `syncAccount`, and keeps a
+   foreground `FetchNotificationService` task alive while at least one socket
+   is connected (`ShadBootstrap.installRealtimeServiceHooks`, push id
+   `-0x5A17L`). A socket frame is only a *wake-up*: it triggers
+   `pollUpdates(account)` plus the per-account UI listener, and the state is
+   still taken from the REST answer. While a socket is live the safety poll
+   drops to 60 s (`RECEIVE_POLL_WITH_SOCKET_MS`); without one it stays at 5 s.
+   **Not live-verified**: Shad hosts are unreachable from the sandbox, so the
+   handshake and the frame->poll path were only compile- + unit-test checked.
+   The socket host list is still hardcoded (`ShadTransport` does not parse
+   `default_sockets` from `getDCs` yet).
+
+### 5.1 Latest evidence (this stage)
+
+* Commits: `8706443` (socket wired into `syncAccount`), `7f98ad0` +
+  `c9cb12f` (foreground service hooks, `RunnableBool` fix), `7be061c`
+  (archive row insert idempotent), `49dc1f0` (`onGetChat` re-refreshes
+  `access[]`/group default rights and republishes the chat), `9826b6c` /
+  `6643278` (CI records unit-test evidence in the repo).
+* CI run `52967009836` (`6643278`): **success** — gate G1 compile + unit
+  tests. Committed evidence `docs/ci-evidence/run-169/unit-tests.txt`:
+  `AvatarPhotoPolicyTest 9`, `ImageFileLocalTest 10`, `ShadPolicyTest 39`,
+  `TOTAL tests=58 skipped=0 failures=0 errors=0`.
+* CI run `52964548981` (`49dc1f0`, `smoke_test=true`): **success** on the
+  API-34 x86_64 emulator — device evidence in `docs/ci-evidence/run-167/`
+  (cold start, force-stop + relaunch, background/foreground, rotation, tap
+  “Start Messaging”, avatar self-test 10/10, no `FATAL` in logcat).
+* Release `v1.11-build-170` (run `52967969524`, commit `6643278`): 4 ABI
+  debug APKs attached (arm64-v8a, armeabi-v7a, x64, x86), debug-signed.
 5. **APK signing** remains the CI debug keystore, so installing over a build
    signed with another key still needs uninstall-first (unchanged, see
    `docs/AVATAR_CRASH_FIX.md` / release notes).
