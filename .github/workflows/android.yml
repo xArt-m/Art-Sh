@@ -302,7 +302,7 @@ jobs:
         run: |
           {
             echo "## On-device acceptance test (run ${GITHUB_RUN_NUMBER})"
-            for f in 01-cold-start 01-cold-result 02-relaunch 02-relaunch-result 03-bg-fg-result 04-rotation 05-app-logs; do
+            for f in 01-cold-start 01-cold-result 02-relaunch-result 03-bg-fg-result 04-rotation 06-tap 06-tap-result 05-app-logs; do
               if [ -f "/tmp/evidence/phases/$f.txt" ]; then
                 echo "### $f"; echo '```'; head -80 "/tmp/evidence/phases/$f.txt" || true; echo '```'
               fi

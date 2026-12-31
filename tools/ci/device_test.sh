@@ -40,6 +40,23 @@ top_activity() {
     | grep -E "topResumedActivity|ResumedActivity" | head -2
 }
 
+find_node_center() {  # find_node_center <ui.xml> <text>  -> "x y"
+  local xml="$1" text="$2"
+  python3 - "$xml" "$text" <<'PYEOF'
+import re,sys
+xml=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+text=sys.argv[2]
+for m in re.finditer(r'<node[^>]*/?>', xml):
+    n=m.group(0)
+    if 'text="%s"' % text in n:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+PYEOF
+}
+
 # ---------------------------------------------------------------- phase 1: cold
 say "phase 1: fresh install + cold start"
 adb uninstall "$PKG" >/dev/null 2>&1 || true
@@ -131,3 +148,30 @@ adb logcat -d -v threadtime > "$EVID/06-logcat-full.txt" 2>&1 || true
 grep -nE "FATAL EXCEPTION|AndroidRuntime|E xart-startup|I ShadBootstrap|tgx *:|Process ${PKG}" \
   "$EVID/06-logcat-full.txt" | tail -200 > "$EVID/07-logcat-relevant.txt" 2>/dev/null || true
 say "all phases done"
+
+# ------------------------------------------- phase 6: tap "Start Messaging"
+say "phase 6: tap Start Messaging"
+adb logcat -c
+{
+  echo "--- home hierarchy ---"
+  hier 01-home-again
+  XY="$(find_node_center "$EVID/phases/01-home-again.xml" "Start Messaging")"
+  echo "Start Messaging center: [$XY]"
+  if [ -n "$XY" ]; then
+    adb shell input tap $XY 2>&1
+    echo "tapped"
+  else
+    echo "no Start Messaging node found"
+  fi
+} > "$EVID/phases/06-tap.txt"
+sleep 10
+{
+  echo "--- alive ---"; alive phase6
+  echo "--- top activity ---"; top_activity
+  echo "--- fatals ---"; fatal_since phase6
+  echo "--- screenshot ---"; shot 06-after-tap
+  echo "--- hierarchy ---"; hier 06-after-tap
+  echo "--- visible texts ---"
+  grep -oE 'text="[^"]+"' "$EVID/phases/06-after-tap.xml" 2>/dev/null | sort -u | head -60
+} > "$EVID/phases/06-tap-result.txt"
+say "phase 6 done"
