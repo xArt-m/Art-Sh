@@ -1,0 +1,15 @@
+12:36:08 phase 1: fresh install + cold start
+12:36:46 phase 1 done
+12:36:46 phase 2: force-stop + relaunch
+12:37:11 phase 2 done
+12:37:11 phase 3: background -> foreground
+12:37:27 phase 3 done
+12:37:27 phase 4: rotation
+12:37:42 phase 4 done
+12:37:42 phase 5: app-private logs
+12:37:42 phase 7: avatar self-test (ImageFileLocal / AvatarPhotoPolicy)
+12:37:46 phase 7 done: 10 passed, 0
+0 failed
+12:37:47 all phases done
+12:37:47 phase 6: tap Start Messaging
+12:38:04 phase 6 done

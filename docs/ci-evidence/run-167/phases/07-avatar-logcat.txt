@@ -1,0 +1,13 @@
+--------- beginning of main
+12-31 12:37:42.379  4352  4352 I xart-avatar: xArt Sh avatar self-test (build 0.29.3.1840-armeabi-v7a-debug, debug=true)
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS minithumbnail(null data) does not throw and is empty
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS minithumbnail(empty data) does not throw and is empty
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS minithumbnail(null object) does not throw
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS null byte[] does not throw
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS valid JPEG bytes are kept
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS fabricated photo (empty files + null mini) is NOT a photo
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS chat without photo -> placeholder
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS remote-only photo IS a photo
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS minibytes-only photo IS a photo
+12-31 12:37:42.379  4352  4352 I xart-avatar: PASS many chats with mixed photo states do not throw
+12-31 12:37:42.379  4352  4352 I xart-avatar: result: 10/10 passed
