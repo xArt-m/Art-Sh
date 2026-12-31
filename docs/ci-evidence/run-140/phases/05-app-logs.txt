@@ -1,0 +1,105 @@
+total 40
+drwx------ 2 u0_a192 u0_a192  4096 2026-12-31 01:40 .
+drwxrwx--x 6 u0_a192 u0_a192  4096 2026-12-31 01:40 ..
+-rw------- 1 u0_a192 u0_a192 12269 2026-12-31 01:41 xart-sh.log
+-rw------- 1 u0_a192 u0_a192  1062 2026-12-31 01:40 xart-startup-trace.txt
+---crash---
+cat: files/logs/xart-startup-crash.txt: No such file or directory
+---trace---
+2026-12-31 01:40:06.541 +0000  BaseApplication.onCreate start
+2026-12-31 01:40:07.076 +0000  initApplicationImpl: CrashManager
+2026-12-31 01:40:07.100 +0000  initApplicationImpl: Settings
+2026-12-31 01:40:07.288 +0000  initApplicationImpl: Settings done
+2026-12-31 01:40:07.299 +0000  initApplicationImpl: DeviceTokenRetriever
+2026-12-31 01:40:07.319 +0000  initApplicationImpl: TdlibManager
+2026-12-31 01:40:07.535 +0000  initApplicationImpl: TdlibManager done
+2026-12-31 01:40:07.554 +0000  BaseApplication: AppContext.init done
+2026-12-31 01:40:46.463 +0000  BaseApplication.onCreate start
+2026-12-31 01:40:46.781 +0000  initApplicationImpl: CrashManager
+2026-12-31 01:40:46.791 +0000  initApplicationImpl: Settings
+2026-12-31 01:40:46.880 +0000  initApplicationImpl: Settings done
+2026-12-31 01:40:46.883 +0000  initApplicationImpl: DeviceTokenRetriever
+2026-12-31 01:40:47.325 +0000  initApplicationImpl: TdlibManager
+2026-12-31 01:40:47.418 +0000  initApplicationImpl: TdlibManager done
+2026-12-31 01:40:47.425 +0000  BaseApplication: AppContext.init done
+---xart-sh.log tail---
+System night mode, selected:1(no), applying:true, managerMode:1(no), configMode:1(no), isNight:false
+MainActivity.onCreate
++ accountId:0, referenceCount:1, type:1, id:runnable
++ accountId:0, referenceCount:2, type:4, id:notification
++ accountId:0, referenceCount:3, type:4, id:notification
+- accountId:0, referenceCount:2, type:4, id:notification
+- accountId:0, referenceCount:1, type:4, id:notification
+UpdateAuthorizationState took 436ms
+- accountId:0, referenceCount:0, type:1, id:runnable
++ accountId:0, referenceCount:1, type:0, id:ui
+Unable to fetch sessions
+SetOnline accountId:0 -> true
+System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false
+MainActivity.onResume
+Could not update app badge
+Unable to execute badge
+unable to resolve intent: Intent { act=android.intent.action.BADGE_COUNT_UPDATE (has extras) }
+
+=== Stack Trace Dump ===
+Unable to execute badge
+me.leolin.shortcutbadger.ShortcutBadgeException: Unable to execute badge
+	at me.leolin.shortcutbadger.ShortcutBadger.applyCountOrThrow(ShortcutBadger.java:102)
+	at org.thunderdog.challegram.telegram.TdlibManager$2.process(TdlibManager.java:697)
+	at org.thunderdog.challegram.core.BaseThread.lambda$run$0(BaseThread.java:109)
+	at org.thunderdog.challegram.core.BaseThread.$r8$lambda$X9nsE8Si5r1Ogl1THhX8Y8hPhKo(Unknown Source:0)
+	at org.thunderdog.challegram.core.BaseThread$$ExternalSyntheticLambda0.handleMessage(D8$$SyntheticClass:0)
+	at android.os.Handler.dispatchMessage(Handler.java:102)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at org.thunderdog.challegram.core.BaseThread.run(BaseThread.java:114)
+Caused by: me.leolin.shortcutbadger.ShortcutBadgeException: unable to resolve intent: Intent { act=android.intent.action.BADGE_COUNT_UPDATE (has extras) }
+	at me.leolin.shortcutbadger.util.BroadcastHelper.sendIntentExplicitly(BroadcastHelper.java:31)
+	at me.leolin.shortcutbadger.util.BroadcastHelper.sendDefaultIntentExplicitly(BroadcastHelper.java:65)
+	at me.leolin.shortcutbadger.impl.DefaultBadger.executeBadge(DefaultBadger.java:31)
+	at me.leolin.shortcutbadger.ShortcutBadger.applyCountOrThrow(ShortcutBadger.java:100)
+	... 8 more
+
+=== Cause #1 ===
+unable to resolve intent: Intent { act=android.intent.action.BADGE_COUNT_UPDATE (has extras) }
+me.leolin.shortcutbadger.ShortcutBadgeException: unable to resolve intent: Intent { act=android.intent.action.BADGE_COUNT_UPDATE (has extras) }
+	at me.leolin.shortcutbadger.util.BroadcastHelper.sendIntentExplicitly(BroadcastHelper.java:31)
+	at me.leolin.shortcutbadger.util.BroadcastHelper.sendDefaultIntentExplicitly(BroadcastHelper.java:65)
+	at me.leolin.shortcutbadger.impl.DefaultBadger.executeBadge(DefaultBadger.java:31)
+	at me.leolin.shortcutbadger.ShortcutBadger.applyCountOrThrow(ShortcutBadger.java:100)
+	at org.thunderdog.challegram.telegram.TdlibManager$2.process(TdlibManager.java:697)
+	at org.thunderdog.challegram.core.BaseThread.lambda$run$0(BaseThread.java:109)
+	at org.thunderdog.challegram.core.BaseThread.$r8$lambda$X9nsE8Si5r1Ogl1THhX8Y8hPhKo(Unknown Source:0)
+	at org.thunderdog.challegram.core.BaseThread$$ExternalSyntheticLambda0.handleMessage(D8$$SyntheticClass:0)
+	at android.os.Handler.dispatchMessage(Handler.java:102)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at org.thunderdog.challegram.core.BaseThread.run(BaseThread.java:114)
+
+Ran emulator detections in 166ms
+accountId:0 refreshUiPaused -> false
+Unable to check for app updates
+Failed to bind to the service.
+
+=== Stack Trace Dump ===
+Failed to bind to the service.
+com.google.android.play.core.appupdate.internal.zzy: Failed to bind to the service.
+	at com.google.android.play.core.appupdate.internal.zzx.zzp(com.google.android.play:app-update@@2.1.0:9)
+	at com.google.android.play.core.appupdate.internal.zzq.zza(com.google.android.play:app-update@@2.1.0:4)
+	at com.google.android.play.core.appupdate.internal.zzn.run(com.google.android.play:app-update@@2.1.0:1)
+	at android.os.Handler.handleCallback(Handler.java:958)
+	at android.os.Handler.dispatchMessage(Handler.java:99)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at android.os.HandlerThread.run(HandlerThread.java:67)
+
+accountId:0 refreshUiPaused -> true
+SetOnline accountId:0 -> false
+System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false
+MainActivity.onPause
+SetOnline accountId:0 -> true
+System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false
+MainActivity.onResume
+accountId:0 refreshUiPaused -> false
+System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false
+System night mode, selected:1(no), applying:false, managerMode:1(no), configMode:1(no), isNight:false

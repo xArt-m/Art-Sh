@@ -1,0 +1,10 @@
+--- alive ---
+phase1 pid=[3519]
+--- top activity ---
+    topResumedActivity=ActivityRecord{c118738 u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t8}
+  ResumedActivity: ActivityRecord{c118738 u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t8}
+--- fatals ---
+--- screenshot ---
+01-home.png 50390 bytes
+--- ui hierarchy ---
+7527

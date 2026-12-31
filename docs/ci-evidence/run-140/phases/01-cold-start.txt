@@ -1,0 +1,13 @@
+--- install ---
+Performing Streamed Install
+Success
+install exit=0
+--- am start -W ---
+Starting: Intent { cmp=com.xart.sh.manager/org.thunderdog.challegram.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.xart.sh.manager/org.thunderdog.challegram.MainActivity
+TotalTime: 7597
+WaitTime: 7625
+Complete
+am start exit=0
