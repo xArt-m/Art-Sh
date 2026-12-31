@@ -360,6 +360,16 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
     return -1;
   }
 
+  /** Index of the archive placeholder row, or -1 when there is none. */
+  private int indexOfArchive () {
+    for (int i = 0; i < chats.size(); i++) {
+      if (chats.get(i).isArchive()) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   private int indexOfSecretChat (int secretChatId) {
     int i = 0;
     for (TGChat chat : chats) {
@@ -653,7 +663,13 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
    */
   private int addChat (int atIndex, TGChat chat) {
     Long id = chat.getChatId();
-    int existing = id != null && id != 0 ? indexOfChat(id) : -1;
+    int existing;
+    if (chat.isArchive()) {
+      // Archive placeholder: `getChatId()` is 0, so find it by its own flag.
+      existing = indexOfArchive();
+    } else {
+      existing = id != null && id != 0 ? indexOfChat(id) : -1;
+    }
     if (existing != -1) {
       TGChat present = chats.get(existing);
       if (atIndex == -1) {
