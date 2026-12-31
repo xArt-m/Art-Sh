@@ -194,8 +194,13 @@ in `MessagesLoader`). This is a real, documented limitation of the Shad API.
   real file name/MIME/size and real downloaded bytes; there is no
   photo/video thumbnail pipeline, so the UI shows a file bubble + download
   rather than an inline preview.
-* **Chat avatars** are empty files (`ChatPhotoInfo` with zero-size files); the
-  real `avatarUrl` from Shad is not wired to Telegram X's image loader.
+* **Chat avatars**: Shad's `/getChats` exposes only an optional `avatarUrl`
+  string (no photo files, no minithumbnail). Since 1.11 the adapter exposes a
+  real `TdApi.File` for http(s) `avatarUrl` and `DownloadFile` fetches those
+  exact bytes through the engine transport; a chat without `avatarUrl` has
+  `photo == null`, so Telegram X shows its own generated placeholder. See
+  `docs/AVATAR_CRASH_FIX.md` (this replaced a fabricated
+  `Minithumbnail(0,0,null)` that crashed the chat list).
 * **`SearchChatMessages`** is substring search over the loaded window; Shad has
   no server-side search cursor.
 * **Unsupported Telegram-only surfaces** return 501 (see §5.3) — the UI shows
