@@ -1,0 +1,130 @@
+total 44
+drwx------ 2 u0_a192 u0_a192 4096 2026-12-31 00:51 .
+drwxrwx--x 4 u0_a192 u0_a192 4096 2026-12-31 00:51 ..
+-rw------- 1 u0_a192 u0_a192 1788 2026-12-31 00:52 xart-sh.log
+-rw------- 1 u0_a192 u0_a192 7098 2026-12-31 00:52 xart-startup-crash.txt
+-rw------- 1 u0_a192 u0_a192  376 2026-12-31 00:52 xart-startup-trace.txt
+---crash---
+---- xArt Sh start-up failure ----
+time: 2026-12-31 00:51:55.502 +0000
+stage: BaseApplication: AppContext.init
+thread: main (main)
+error: java.lang.AssertionError: Invalid database handle: 2
+java.lang.AssertionError: Invalid database handle: 2
+	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at android.app.ActivityThread.main(ActivityThread.java:8177)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+
+---- xArt Sh start-up failure ----
+time: 2026-12-31 00:51:55.579 +0000
+stage: uncaught on thread main
+thread: main (main)
+error: java.lang.AssertionError: Invalid database handle: 2
+java.lang.AssertionError: Invalid database handle: 2
+	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at android.app.ActivityThread.main(ActivityThread.java:8177)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+
+---- xArt Sh start-up failure ----
+time: 2026-12-31 00:52:10.651 +0000
+stage: BaseApplication: AppContext.init
+thread: main (main)
+error: java.lang.AssertionError: Invalid database handle: 2
+java.lang.AssertionError: Invalid database handle: 2
+	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at android.app.ActivityThread.main(ActivityThread.java:8177)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+
+---- xArt Sh start-up failure ----
+time: 2026-12-31 00:52:10.776 +0000
+stage: uncaught on thread main
+thread: main (main)
+error: java.lang.AssertionError: Invalid database handle: 2
+java.lang.AssertionError: Invalid database handle: 2
+	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loopOnce(Looper.java:205)
+	at android.os.Looper.loop(Looper.java:294)
+	at android.app.ActivityThread.main(ActivityThread.java:8177)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+
+---trace---
+2026-12-31 00:51:54.750 +0000  BaseApplication.onCreate start
+2026-12-31 00:51:55.436 +0000  initApplicationImpl: CrashManager
+2026-12-31 00:51:55.440 +0000  initApplicationImpl: Settings
+2026-12-31 00:52:08.948 +0000  BaseApplication.onCreate start
+2026-12-31 00:52:10.275 +0000  initApplicationImpl: CrashManager
+2026-12-31 00:52:10.304 +0000  initApplicationImpl: Settings

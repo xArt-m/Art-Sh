@@ -1,0 +1,5 @@
+--- pid right after launch+30s ---
+(nothing above = the process is GONE: the app died)
+--- resumed activity ---
+      topResumedActivity=ActivityRecord{db21b96 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+  ResumedActivity: ActivityRecord{db21b96 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}

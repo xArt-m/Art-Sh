@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.xart.sh.manager/org.thunderdog.challegram.MainActivity }
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.xart.sh.manager/org.thunderdog.challegram.MainActivity
+WaitTime: 2094
+Complete
+am start exit=0

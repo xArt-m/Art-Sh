@@ -1,0 +1,209 @@
+37:12-31 00:51:53.530   842  2398 E BackupHelper: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+862:12-31 00:51:54.488  1742  2350 E AwarenessRouterSyncMgr: Caused by: java.lang.IllegalStateException: Account associated with identity was null
+1373:12-31 00:51:55.432  2476  2476 I ShadBootstrap: Shad engine installed (ShadAdapter is the TDLib dispatcher)
+1387:12-31 00:51:55.516  2476  2476 E xart-startup: start-up failure at stage [BaseApplication: AppContext.init]: Invalid database handle: 2
+1388:12-31 00:51:55.516  2476  2476 E xart-startup: java.lang.AssertionError: Invalid database handle: 2
+1389:12-31 00:51:55.516  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+1390:12-31 00:51:55.516  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+1391:12-31 00:51:55.516  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+1392:12-31 00:51:55.516  2476  2476 E xart-startup: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+1393:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+1394:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+1395:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+1396:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+1397:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+1398:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+1399:12-31 00:51:55.516  2476  2476 E xart-startup: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+1400:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+1401:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+1402:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+1403:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+1404:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+1405:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.os.Looper.loopOnce(Looper.java:205)
+1406:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.os.Looper.loop(Looper.java:294)
+1407:12-31 00:51:55.516  2476  2476 E xart-startup: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+1408:12-31 00:51:55.516  2476  2476 E xart-startup: 	at java.lang.reflect.Method.invoke(Native Method)
+1409:12-31 00:51:55.516  2476  2476 E xart-startup: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+1410:12-31 00:51:55.516  2476  2476 E xart-startup: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+1436:12-31 00:51:55.546  2476  2476 D AndroidRuntime: Shutting down VM
+1438:12-31 00:51:55.547  2476  2476 E AndroidRuntime: FATAL EXCEPTION: main
+1439:12-31 00:51:55.547  2476  2476 E AndroidRuntime: Process: com.xart.sh.manager, PID: 2476
+1440:12-31 00:51:55.547  2476  2476 E AndroidRuntime: java.lang.AssertionError: Invalid database handle: 2
+1441:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+1442:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+1443:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+1444:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+1445:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+1446:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+1447:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+1448:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+1449:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+1450:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+1451:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+1452:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+1453:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+1454:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+1455:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+1456:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+1457:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+1458:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+1459:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+1460:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+1461:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+1462:12-31 00:51:55.547  2476  2476 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+1502:12-31 00:51:55.582  2476  2476 E xart-startup: start-up failure at stage [uncaught on thread main]: Invalid database handle: 2
+1503:12-31 00:51:55.582  2476  2476 E xart-startup: java.lang.AssertionError: Invalid database handle: 2
+1504:12-31 00:51:55.582  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+1505:12-31 00:51:55.582  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+1506:12-31 00:51:55.582  2476  2476 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+1507:12-31 00:51:55.582  2476  2476 E xart-startup: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+1508:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+1509:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+1510:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+1511:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+1512:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+1513:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+1514:12-31 00:51:55.582  2476  2476 E xart-startup: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+1515:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+1516:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+1517:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+1518:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+1519:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+1520:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.os.Looper.loopOnce(Looper.java:205)
+1521:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.os.Looper.loop(Looper.java:294)
+1522:12-31 00:51:55.582  2476  2476 E xart-startup: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+1523:12-31 00:51:55.582  2476  2476 E xart-startup: 	at java.lang.reflect.Method.invoke(Native Method)
+1524:12-31 00:51:55.582  2476  2476 E xart-startup: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+1525:12-31 00:51:55.582  2476  2476 E xart-startup: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+1911:12-31 00:51:56.052   521  1852 I ActivityManager: Process com.xart.sh.manager (pid 2476) has died: fg  TOP 
+1916:12-31 00:51:56.310     0     0 I binder  : undelivered transaction 86776, process died.
+2802:12-31 00:51:57.562  1688  2117 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+3193:12-31 00:51:58.306  1688  1927 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+4102:12-31 00:51:59.614   521  1174 W OverlayManager: service 'idmap' died
+4791:12-31 00:52:00.823  2944  3131 I VoiceDataManager: Caused by: java.util.concurrent.CancellationException: Task was cancelled.
+4806:12-31 00:52:00.823  2944  3131 I VoiceDataManager: Caused by: java.util.concurrent.CancellationException: Task was cancelled.
+5954:12-31 00:52:02.548  1433  1433 E GmsCoreLogger: Caused by: java.util.concurrent.TimeoutException
+7484:12-31 00:52:05.067  1643  2047 W AiAiTextClassifier: Caused by: koy: HTTP_ERROR 404, url: https://gstatic.com/webref-ondevice/aiai/19071200_pir/2/en-us/superpacks_manifest.zip
+7506:12-31 00:52:05.068  1643  2047 W AiAiTextClassifier: Caused by: koy: HTTP_ERROR 404, url: https://gstatic.com/webref-ondevice/aiai/19071200_pir/2/en-us/superpacks_manifest.zip
+7561:12-31 00:52:05.396     0     0 I binder  : undelivered transaction 145652, process died.
+7563:12-31 00:52:05.399     0     0 I binder  : undelivered transaction 145675, process died.
+7571:12-31 00:52:05.400     0     0 I binder  : undelivered transaction 146751, process died.
+7572:12-31 00:52:05.401     0     0 I binder  : undelivered transaction 147189, process died.
+7575:12-31 00:52:05.405     0     0 I binder  : undelivered transaction 147291, process died.
+9430:12-31 00:52:07.671  1809  1809 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+9490:12-31 00:52:07.724  1809  3045 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+10791:12-31 00:52:09.132  1809  1809 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.o: errorCode: 65586, engine: 2
+10793:12-31 00:52:09.132  1809  1809 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.k: errorCode: 401, engine: 2
+11537:12-31 00:52:09.995  1433  2142 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+11713:12-31 00:52:10.272  3999  3999 I ShadBootstrap: Shad engine installed (ShadAdapter is the TDLib dispatcher)
+11783:12-31 00:52:10.478  1433  2142 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+11853:12-31 00:52:10.675  3999  3999 E xart-startup: start-up failure at stage [BaseApplication: AppContext.init]: Invalid database handle: 2
+11854:12-31 00:52:10.675  3999  3999 E xart-startup: java.lang.AssertionError: Invalid database handle: 2
+11855:12-31 00:52:10.675  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+11856:12-31 00:52:10.675  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+11857:12-31 00:52:10.675  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+11858:12-31 00:52:10.675  3999  3999 E xart-startup: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+11859:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+11860:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+11861:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+11862:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+11863:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+11864:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+11865:12-31 00:52:10.675  3999  3999 E xart-startup: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+11866:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+11867:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+11868:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+11869:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+11870:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+11871:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.os.Looper.loopOnce(Looper.java:205)
+11872:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.os.Looper.loop(Looper.java:294)
+11873:12-31 00:52:10.675  3999  3999 E xart-startup: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+11874:12-31 00:52:10.675  3999  3999 E xart-startup: 	at java.lang.reflect.Method.invoke(Native Method)
+11875:12-31 00:52:10.675  3999  3999 E xart-startup: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+11876:12-31 00:52:10.675  3999  3999 E xart-startup: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+11880:12-31 00:52:10.695  3999  3999 D AndroidRuntime: Shutting down VM
+11881:12-31 00:52:10.696  3999  3999 E AndroidRuntime: FATAL EXCEPTION: main
+11882:12-31 00:52:10.696  3999  3999 E AndroidRuntime: Process: com.xart.sh.manager, PID: 3999
+11883:12-31 00:52:10.696  3999  3999 E AndroidRuntime: java.lang.AssertionError: Invalid database handle: 2
+11884:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+11885:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+11886:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+11887:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+11888:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+11889:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+11890:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+11891:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+11892:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+11893:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+11894:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+11895:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+11896:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+11897:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+11898:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+11899:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+11900:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+11901:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+11902:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+11903:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+11904:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+11905:12-31 00:52:10.696  3999  3999 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+11956:12-31 00:52:10.789  3999  3999 E xart-startup: start-up failure at stage [uncaught on thread main]: Invalid database handle: 2
+11957:12-31 00:52:10.789  3999  3999 E xart-startup: java.lang.AssertionError: Invalid database handle: 2
+11958:12-31 00:52:10.789  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+11959:12-31 00:52:10.789  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+11960:12-31 00:52:10.789  3999  3999 E xart-startup: 	at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+11961:12-31 00:52:10.789  3999  3999 E xart-startup: 	at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+11962:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+11963:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+11964:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+11965:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+11966:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppState.initApplication(AppState.kt:115)
+11967:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.unsorted.AppContext.init(AppContext.kt:22)
+11968:12-31 00:52:10.789  3999  3999 E xart-startup: 	at org.thunderdog.challegram.BaseApplication.onCreate(BaseApplication.kt:98)
+11969:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1316)
+11970:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.app.ActivityThread.handleBindApplication(ActivityThread.java:6998)
+11971:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.app.ActivityThread.-$$Nest$mhandleBindApplication(Unknown Source:0)
+11972:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2236)
+11973:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+11974:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.os.Looper.loopOnce(Looper.java:205)
+11975:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.os.Looper.loop(Looper.java:294)
+11976:12-31 00:52:10.789  3999  3999 E xart-startup: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+11977:12-31 00:52:10.789  3999  3999 E xart-startup: 	at java.lang.reflect.Method.invoke(Native Method)
+11978:12-31 00:52:10.789  3999  3999 E xart-startup: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+11979:12-31 00:52:10.789  3999  3999 E xart-startup: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12032:12-31 00:52:10.807  1477  3499 W PeoplePU: Caused by: android.os.RemoteException: Remote stack trace:
+12099:12-31 00:52:10.838   521  2285 W ActivityManager: Process com.xart.sh.manager has crashed too many times, killing! Reason: crashed quickly
+12106:12-31 00:52:10.840   521   521 E JobServiceContext: Binding died for 0:com.xart.sh.manager
+12139:12-31 00:52:11.160     0     0 I binder  : undelivered transaction 204600, process died.
+12233:12-31 00:52:11.035  1433  2142 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+15459:12-31 00:52:12.045  1433  2142 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+16225:12-31 00:52:12.189  1433  2142 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+18741:12-31 00:52:16.513  1433  3451 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+18770:12-31 00:52:16.566  1433  3451 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+18980:12-31 00:52:17.503  1742  2349 W YouTubeMusic: Caused by: zvm: Precondition check failed.
+18990:12-31 00:52:17.503  1742  2349 W YouTubeMusic: Caused by: efc
+19081:12-31 00:52:17.939  1045  4090 W SliceDataConverter: Caused by: java.lang.NoSuchMethodException: com.android.settings.network.telephony.CallsDefaultSubscriptionController.<init> [class android.content.Context, class java.lang.String]
+19109:12-31 00:52:17.945  1045  4090 W SliceDataConverter: Caused by: java.lang.reflect.InvocationTargetException
+19114:12-31 00:52:17.945  1045  4090 W SliceDataConverter: Caused by: java.lang.RuntimeException: Can't create handler inside thread Thread[binder:1045_5,5,main] that has not called Looper.prepare()
+19143:12-31 00:52:17.953  1045  4090 W SliceDataConverter: Caused by: java.lang.NoSuchMethodException: com.android.settings.network.NetworkProviderSimsCategoryController.<init> [class android.content.Context, class java.lang.String]
+19171:12-31 00:52:17.959  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+19177:12-31 00:52:17.959  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+19238:12-31 00:52:17.973  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+19244:12-31 00:52:17.973  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+19321:12-31 00:52:17.993  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.development.DevelopmentMemtagFooterPreferenceController
+19327:12-31 00:52:17.993  1045  4090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.development.DevelopmentMemtagFooterPreferenceController
+19354:12-31 00:52:18.004  1045  4090 W SliceDataConverter: Caused by: java.lang.NoSuchMethodException: com.android.settings.fuelgauge.batteryusage.BatteryChartPreferenceController.<init> [class android.content.Context, class java.lang.String]
+19382:12-31 00:52:18.008  1045  4090 W SliceDataConverter: Caused by: java.lang.reflect.InvocationTargetException
+19387:12-31 00:52:18.008  1045  4090 W SliceDataConverter: Caused by: java.lang.RuntimeException: Can't create handler inside thread Thread[binder:1045_5,5,main] that has not called Looper.prepare()
+19416:12-31 00:52:18.013  1045  4090 W SliceDataConverter: Caused by: java.lang.NoSuchMethodException: com.android.settings.network.telephony.CallsDefaultSubscriptionController.<init> [class android.content.Context, class java.lang.String]
+19782:12-31 00:52:18.891  1742  2349 W YouTubeMusic: Caused by: zvm: Precondition check failed.
+19792:12-31 00:52:18.891  1742  2349 W YouTubeMusic: Caused by: efc
+20095:12-31 00:52:20.943  1742  2349 W YouTubeMusic: Caused by: zvm: Precondition check failed.
+20105:12-31 00:52:20.943  1742  2349 W YouTubeMusic: Caused by: efc
+20111:12-31 00:52:21.419   521  1735 W OverlayManager: service 'idmap' died
+20385:12-31 00:52:24.373  1809  1809 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.o: errorCode: 65586, engine: 2
+20387:12-31 00:52:24.373  1809  1809 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.k: errorCode: 401, engine: 2
+21268:12-31 00:52:25.448   521  2291 E RecoverySnapshotStorage: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+21381:12-31 00:52:25.665   521  2246 E RecoverySnapshotStorage: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+21390:12-31 00:52:25.669   157  2749 E keystore2: Caused by:
+21411:12-31 00:52:25.670  1477  4675 W RecoverableKeyStoreGms: Caused by: android.os.ServiceSpecificException: Failed to import secret key. (code 22)
