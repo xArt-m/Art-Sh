@@ -90,7 +90,7 @@ object ShadBootstrap {
                     org.thunderdog.challegram.R.drawable.baseline_sync_white_24,
                     SHAD_REALTIME_PUSH_ID,
                     0,
-                    null
+                    me.vkryl.core.lambda.RunnableBool { }
                 )
             }
         }
