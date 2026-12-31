@@ -64,6 +64,8 @@ class NativeBridge {
     final java.util.LinkedHashMap<String, byte[]> puts = new java.util.LinkedHashMap<>();
     final List<String> removes = new ArrayList<>();
     final List<String> removePrefixes = new ArrayList<>();
+    /** set by dbBatchClear(); applied in dbBatchPerform() before removes/puts. */
+    boolean clear;
   }
 
   private static final class Cursor {
@@ -726,15 +728,20 @@ class NativeBridge {
   // ---- writes ----------------------------------------------------------
 
   private static boolean put(long ptr, boolean isBatch, String key, byte[] value) {
-    Store s = store(ptr);
     if (isBatch) {
+      // `ptr` is a BATCH handle here (see LevelDB.Editor: dbPut*(batchPtr, true, ...)).
       Batch b = batch(ptr);
       if (b == null) {
         throw new AssertionError("Invalid batch handle: " + ptr);
       }
       b.puts.put(key, value);
+      if (b.clear) {
+        // A clear() earlier in the same edit supersedes a pending remove of the key.
+        b.removes.remove(key);
+      }
       return true;
     }
+    Store s = store(ptr);
     s.data.put(key, value);
     save(s);
     return true;
@@ -865,6 +872,9 @@ class NativeBridge {
       throw new AssertionError("Invalid batch handle: " + ptr);
     }
     Store s = store(databasePtr);
+    if (b.clear) {
+      s.data.clear();
+    }
     for (String prefix : b.removePrefixes) {
       List<String> keys = new ArrayList<>();
       for (String k : s.data.tailMap(prefix, true).keySet()) {
@@ -886,6 +896,7 @@ class NativeBridge {
     b.puts.clear();
     b.removes.clear();
     b.removePrefixes.clear();
+    b.clear = false;
     save(s);
     return true;
   }
@@ -899,21 +910,20 @@ class NativeBridge {
   public static void dbBatchClear(long ptr, long databasePtr) {
     Batch b = batch(ptr);
     if (b == null) {
-      return;
+      throw new AssertionError("Invalid batch handle: " + ptr);
     }
+    // Like LevelDB's WriteBatch::Clear: this only resets the pending batch; the
+    // live store is untouched until dbBatchPerform().
     b.puts.clear();
     b.removes.clear();
     b.removePrefixes.clear();
-    Store s = store(databasePtr);
-    b.removePrefixes.add(""); // sentinel: clear everything in perform()
-    // Simplest exact semantics: perform immediately on the live store.
-    s.data.clear();
+    b.clear = true;
   }
 
   public static boolean dbBatchRemove(long ptr, String key) {
     Batch b = batch(ptr);
     if (b == null) {
-      return false;
+      throw new AssertionError("Invalid batch handle: " + ptr);
     }
     b.puts.remove(key);
     b.removes.add(key);
