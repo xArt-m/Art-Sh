@@ -1,0 +1,10 @@
+01:10:00 script start; pwd=/home/runner/work/Art-Sh/Art-Sh; apk dir=/tmp/apk
+01:10:00 apk picked: [/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x64-debug.apk]
+01:10:00 using already-booted device emulator-5554
+01:10:00 installing apk
+01:10:08 install step finished
+01:10:08 launching com.xart.sh.manager/org.thunderdog.challegram.MainActivity
+01:10:44 process check done
+01:10:46 logcat captured
+01:10:46 app logs captured
+01:10:46 done (exit marker)

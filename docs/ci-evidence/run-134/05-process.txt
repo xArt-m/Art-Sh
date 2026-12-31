@@ -1,0 +1,6 @@
+--- pid right after launch+30s ---
+3493
+(nothing above = the process is GONE: the app died)
+--- resumed activity ---
+    topResumedActivity=ActivityRecord{6f34905 u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t8}
+  ResumedActivity: ActivityRecord{6f34905 u0 com.xart.sh.manager/org.thunderdog.challegram.MainActivity t8}

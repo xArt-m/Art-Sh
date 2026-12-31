@@ -1,0 +1,19 @@
+17:12-31 01:10:08.238   845  3442 E BackupHelper: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+431:12-31 01:10:09.405  1778  1778 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+1360:12-31 01:10:11.029  1688  2225 W AiAiTextClassifier: Caused by: koy: HTTP_ERROR 404, url: https://gstatic.com/webref-ondevice/aiai/19071200_pir/2/en-us/superpacks_manifest.zip
+1382:12-31 01:10:11.029  1688  2225 W AiAiTextClassifier: Caused by: koy: HTTP_ERROR 404, url: https://gstatic.com/webref-ondevice/aiai/19071200_pir/2/en-us/superpacks_manifest.zip
+1511:12-31 01:10:11.445  3493  3493 I ShadBootstrap: Shad engine installed (ShadAdapter is the TDLib dispatcher)
+1583:12-31 01:10:11.540  1778  1778 W A       : Caused by: DiscoverPrecheckException(precheckFailureReason=com.google.android.apps.search.googleapp.discover.w.a.c@1839e8)
+2268:12-31 01:10:12.729  3493  3746 V tgx     : Caused by: me.leolin.shortcutbadger.ShortcutBadgeException: unable to resolve intent: Intent { act=android.intent.action.BADGE_COUNT_UPDATE (has extras) }
+2294:12-31 01:10:12.942     0     0 I binder  : undelivered transaction 141153, process died.
+2297:12-31 01:10:12.946     0     0 I binder  : undelivered transaction 141117, process died.
+2321:12-31 01:10:12.816  3493  3753 W System.err: Caused by: java.io.IOException: error=2, No such file or directory
+3718:12-31 01:10:19.424  1476  3583 E GmscoreIpa: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+3735:12-31 01:10:19.625   520  2374 W OverlayManager: service 'idmap' died
+4407:12-31 01:10:24.962  1778  1778 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.o: errorCode: 65586, engine: 2
+4409:12-31 01:10:24.962  1778  1778 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.k: errorCode: 401, engine: 2
+4572:12-31 01:10:26.596  1778  1778 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+4735:12-31 01:10:27.667  1778  2927 W SnapshotHandler: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+7782:12-31 01:10:41.365  1778  1778 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.o: errorCode: 65586, engine: 2
+7784:12-31 01:10:41.365  1778  1778 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.k: errorCode: 401, engine: 2
+12040:12-31 01:10:45.897  1476  3902 W PeoplePU: Caused by: android.os.RemoteException: Remote stack trace:

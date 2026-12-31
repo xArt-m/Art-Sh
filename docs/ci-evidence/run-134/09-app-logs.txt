@@ -1,0 +1,16 @@
+total 36
+drwx------ 2 u0_a192 u0_a192 4096 2026-12-31 01:10 .
+drwxrwx--x 6 u0_a192 u0_a192 4096 2026-12-31 01:10 ..
+-rw------- 1 u0_a192 u0_a192 5822 2026-12-31 01:10 xart-sh.log
+-rw------- 1 u0_a192 u0_a192  531 2026-12-31 01:10 xart-startup-trace.txt
+---crash---
+cat: files/logs/xart-startup-crash.txt: No such file or directory
+---trace---
+2026-12-31 01:10:10.918 +0000  BaseApplication.onCreate start
+2026-12-31 01:10:11.446 +0000  initApplicationImpl: CrashManager
+2026-12-31 01:10:11.449 +0000  initApplicationImpl: Settings
+2026-12-31 01:10:11.555 +0000  initApplicationImpl: Settings done
+2026-12-31 01:10:11.558 +0000  initApplicationImpl: DeviceTokenRetriever
+2026-12-31 01:10:11.563 +0000  initApplicationImpl: TdlibManager
+2026-12-31 01:10:11.796 +0000  initApplicationImpl: TdlibManager done
+2026-12-31 01:10:11.817 +0000  BaseApplication: AppContext.init done
