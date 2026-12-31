@@ -379,3 +379,92 @@ BaseApplication.onCreate()                       [BaseApplication.kt:63]
 - **تأییدشده:** علت با خواندن کد به‌صورت قطعی مشخص شد (ترتیب بالا)؛ CI روی کامیت `1f0896e` سبز است؛ Release `v1.11-build-121` با ۴ APK منتشر شد.
 - **تأیید نشده:** اجرای واقعی روی دستگاه. در این محیط دستگاه اندروید / emulator / adb وجود ندارد و دانلود دارایی Release با ابزار محلی مسدود است؛ بنابراین «رسیدن به صفحهٔ اصلی» فقط با نصب همین build 121 روی گوشی قابل تأیید است.
 - **اگر build 121 باز هم بسته شد:** فایل `Android/data/org.thunderdog.challegram/files/logs/xart-startup-crash.txt` (یا `files/logs/xart-startup-crash.txt`) و `xart-startup-trace.txt` آخرین مرحلهٔ رسیده‌شده و stack trace دقیق را دارند؛ همان دو فایل برای تشخیص کافی‌اند.
+
+---
+
+## ۱۲. ریشهٔ واقعی کرش build 121 — با شاهد دستگاه (CI emulator)
+
+### ۱۲.۱ شاهد
+
+پس از آنکه خط لولهٔ شاهد CI درست شد (AVD با `android-emulator-runner` ساخته می‌شود و
+اسکریپت خودمان نصب/اجرا/logcat را انجام می‌دهد)، شاهد واقعی از دستگاه گرفته شد:
+
+- `docs/ci-evidence/run-132/03-install.txt`: `Success`
+- `docs/ci-evidence/run-132/04-am-start.txt`: `Status: ok`, `MainActivity`
+- `docs/ci-evidence/run-132/05-process.txt`: **هیچ pid نیست** (پروسه مرد) و
+  `topResumedActivity = nexuslauncher` (به لانچر برگشته)
+- `docs/ci-evidence/run-132/07-logcat-relevant.txt`:
+
+```
+E AndroidRuntime: FATAL EXCEPTION: main
+E AndroidRuntime: Process: com.xart.sh.manager, PID: 2476
+E AndroidRuntime: java.lang.AssertionError: Invalid database handle: 2
+E AndroidRuntime:   at me.vkryl.leveldb.NativeBridge.store(NativeBridge.java:111)
+E AndroidRuntime:   at me.vkryl.leveldb.NativeBridge.put(NativeBridge.java:729)
+E AndroidRuntime:   at me.vkryl.leveldb.NativeBridge.dbPutLong(NativeBridge.java:752)
+E AndroidRuntime:   at me.vkryl.leveldb.LevelDB.putLong(LevelDB.java:1144)
+E AndroidRuntime:   at org.thunderdog.challegram.unsorted.Settings.trackInstalledApkVersion(Settings.java:7452)
+E AndroidRuntime:   at org.thunderdog.challegram.unsorted.Settings.<init>(Settings.java:930)
+E AndroidRuntime:   at org.thunderdog.challegram.unsorted.Settings.instance(Settings.java:201)
+E AndroidRuntime:   at org.thunderdog.challegram.unsorted.AppState.initApplicationImpl(AppState.kt:54)
+E xart-startup: start-up failure at stage [BaseApplication: AppContext.init]: Invalid database handle: 2
+```
+
+یعنی علت **۱۲۱**، نه JNI و نه ترتیب boot، بلکه **پل LevelDB جاوا (`vkryl/leveldb/NativeBridge.java`)**
+بود که در این پروژه به‌جای `leveldbjni.so` نوشته شده است.
+
+### ۱۲.۲ ریشه
+
+`LevelDB.Editor` (فایل `LevelDB.java`) برای نوشتن‌های داخل batch، **handle دستهٔ batch**
+را با `isBatch = true` می‌فرستد (`LevelDB.java:1144`):
+
+```java
+NativeBridge.dbPutLong(batchPtr, true, key, value);
+```
+
+اما `NativeBridge.put()` **قبل از** بررسی `isBatch`، `store(ptr)` را صدا می‌زد.
+`batchPtr` در نقشهٔ `batches` است نه `stores`؛ پس `store(2)` و در نتیجه
+`AssertionError("Invalid database handle: 2")` پرتاب می‌شد — در نخستین نوشتن
+`Settings()` (`trackInstalledApkVersion`)، یعنی در `Application.onCreate`.
+
+### ۱۲.۳ اصلاح‌ها (`vkryl/leveldb/NativeBridge.java`)
+
+| نقص | اصلاح |
+|---|---|
+| `put()` در حالت `isBatch=true` ابتدا `store(ptr)` را صدا می‌زد | ابتدا `isBatch` بررسی می‌شود؛ در حالت batch فقط `batch(ptr)` |
+| `dbBatchClear()` فروشگاه زنده را **فوراً** پاک می‌کرد (قبل از `dbBatchPerform` و حتی اگر batch هرگز perform نشود) | فقط دستهٔ معلق را ریست می‌کند (`clear` flag)؛ پاک‌سازی واقعی داخل `dbBatchPerform()` انجام می‌شود — مثل `LevelDB::WriteBatch::Clear` |
+| `dbBatchClear()` و `dbBatchRemove()` با handle نامعتبر بی‌صدا رد می‌شدند | مثل بقیه، `AssertionError` صادقانه |
+| `dbBatchPerform()` پرچم `clear` را «مصرف» نمی‌کرد و batch را کامل ریست نمی‌کرد | پس از اعمال: `b.clear = false` به‌همراه پاک‌سازی `puts/removes/removePrefixes` |
+
+همچنین `Settings.instance()` دیگر خطای واقعی سازنده را با یک `AssertionError` بی‌متن
+پنهان نمی‌کند (`startupFailure` نگه داشته می‌شود و `hasInstance` ریست می‌شود).
+
+### ۱۲.۴ نتیجهٔ تأییدشده روی دستگاهِ CI (run-134)
+
+- `install`: Success؛ `am start`: `LaunchState: COLD`, `Status: ok`
+- پس از ۳۰ ثانیه: **پروسه زنده است** (`pid=3493`) و
+  `topResumedActivity = com.xart.sh.manager/org.thunderdog.challegram.MainActivity`
+- `07-logcat-relevant.txt`: **هیچ** `FATAL EXCEPTION` / `AndroidRuntime` / `xart-startup` نیست
+- `09-app-logs.txt`: فایل `xart-startup-crash.txt` **وجود ندارد** (یعنی کرشی رخ نداده) و
+  `xart-startup-trace.txt` تا مرحلهٔ آخر رسیده است:
+
+```
+BaseApplication.onCreate start
+initApplicationImpl: CrashManager
+initApplicationImpl: Settings
+initApplicationImpl: Settings done
+initApplicationImpl: DeviceTokenRetriever
+initApplicationImpl: TdlibManager
+initApplicationImpl: TdlibManager done
+BaseApplication: AppContext.init done
+```
+
+یعنی زنجیرهٔ کامل `Application.onCreate → Settings → TdlibManager → AppContext.init`
+بدون استثنا کامل شد و `MainActivity` در foreground باقی ماند.
+
+### ۱۲.۵ محدودیت صادقانه
+
+این شاهد از **امولاتور API 34 (x86_64)** در GitHub Actions است، نه گوشی واقعی.
+اثباتِ «کاربر می‌تواند صفحهٔ اصلی را ببیند و از آن استفاده کند» با
+`docs/ci-evidence/run-*/phases/01-home.png` و `01-home.xml` (اسکرین‌شات و سلسله‌مراتب UI)
+و تست‌های فازهای بعدی (force-stop، background/foreground، rotation) بررسی می‌شود.
