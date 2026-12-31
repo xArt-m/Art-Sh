@@ -219,8 +219,11 @@ real receive loop, real reactions), `ShadPolicy.kt` (new, unit-tested mapping),
    drops to 60 s (`RECEIVE_POLL_WITH_SOCKET_MS`); without one it stays at 5 s.
    **Not live-verified**: Shad hosts are unreachable from the sandbox, so the
    handshake and the frame->poll path were only compile- + unit-test checked.
-   The socket host list is still hardcoded (`ShadTransport` does not parse
-   `default_sockets` from `getDCs` yet).
+   The socket hosts now come from the server (`default_sockets` parsed by
+   `ShadTransport.socketUrlsFrom` / `socketUrlsFromEnvelope` in both the GET
+   and the POST `getDCs` paths); the three `shsocket*` constants are only a
+   fallback used until discovery returns a list. Three unit tests cover the
+   real `getDCs` payload shape (`ShadPolicyTest`, 42 tests total).
 
 ### 5.1 Latest evidence (this stage)
 
@@ -233,6 +236,10 @@ real receive loop, real reactions), `ShadPolicy.kt` (new, unit-tested mapping),
   tests. Committed evidence `docs/ci-evidence/run-169/unit-tests.txt`:
   `AvatarPhotoPolicyTest 9`, `ImageFileLocalTest 10`, `ShadPolicyTest 39`,
   `TOTAL tests=58 skipped=0 failures=0 errors=0`.
+* CI run `52970396265` (`97a40f7`, latest): **success**, committed evidence
+  `docs/ci-evidence/run-173/unit-tests.txt`: `AvatarPhotoPolicyTest 9`,
+  `ImageFileLocalTest 10`, `ShadPolicyTest 42`,
+  `TOTAL tests=61 skipped=0 failures=0 errors=0`.
 * CI run `52964548981` (`49dc1f0`, `smoke_test=true`): **success** on the
   API-34 x86_64 emulator — device evidence in `docs/ci-evidence/run-167/`
   (cold start, force-stop + relaunch, background/foreground, rotation, tap
