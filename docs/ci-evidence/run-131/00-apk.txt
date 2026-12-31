@@ -1,0 +1,13 @@
+--- ls /tmp/apk ---
+total 12
+drwxr-xr-x  3 runner runner 4096 Dec 30 23:54 .
+drwxrwxrwt 14 root   root   4096 Dec 30 23:54 ..
+drwxr-xr-x  3 runner runner 4096 Dec 30 23:54 latest
+--- find *.apk ---
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x86-debug.apk 70622367 bytes
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-arm64-v8a-debug.apk 70279415 bytes
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x64-debug.apk 70607091 bytes
+/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-armeabi-v7a-debug.apk 69868395 bytes
+picked: [/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x86-debug.apk]
+adb: no devices/emulators found
+adb: no devices/emulators found

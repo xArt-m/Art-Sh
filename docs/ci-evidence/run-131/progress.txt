@@ -1,0 +1,11 @@
+23:54:47 script start; pwd=/home/runner/work/Art-Sh/Art-Sh; apk dir=/tmp/apk
+23:54:47 apk picked: [/tmp/apk/latest/debug/xArt-Sh-0.29.3.1840-x86-debug.apk]
+23:54:47 sdk=/usr/local/lib/android/sdk
+crw-rw-rw- 1 root kvm 10, 232 Dec 30 23:53 /dev/kvm
+23:54:47 creating AVD
+23:54:48 starting emulator
+23:54:48 waiting for device
+23:59:48 adb wait-for-device timed out
+00:05:49 BOOT NOT COMPLETED (continuing anyway)
+00:05:49 installing apk
+00:05:49 install step finished
