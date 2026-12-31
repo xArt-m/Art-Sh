@@ -223,6 +223,22 @@ class ShadPolicyTest {
     }
 
     @Test
+    fun idsStayInsideTelegramXValidRanges_forManyAccounts() {
+        for (acct in intArrayOf(0, 1, 2, 15, 100, 65535)) {
+            val ids = ShadIds(acct)
+            val userChat = ids.chatIdFor("u0USER$acct", true, false, false)
+            val groupChat = ids.chatIdFor("g0GROUP$acct", false, true, false)
+            assertTrue("private id must be a positive user id", userChat in 1..tgx.td.MAX_USER_ID)
+            assertTrue("group chat id must be negative", groupChat < 0)
+            val sg = tgx.td.toSupergroupId(groupChat)
+            assertTrue("supergroup id must be positive", sg > 0)
+            assertTrue("group chat id must be in Telegram X's supergroup range",
+                groupChat >= tgx.td.ZERO_CHANNEL_ID - tgx.td.MAX_CHANNEL_ID)
+            assertEquals("g0GROUP$acct", ids.guidForChat(tgx.td.fromSupergroupId(sg)))
+        }
+    }
+
+    @Test
     fun privateChat_usesStablePositiveUserId() {
         val ids = ShadIds(0)
         val guid = "u0TESTUSER"
@@ -240,8 +256,15 @@ class ShadPolicyTest {
         val guidB = "g0ACCOUNTB"
         val idA = a.chatIdFor(guidA, false, true, false)
         val idB = b.chatIdFor(guidB, false, true, false)
-        // Each slot only ever resolves its OWN guids — a guid registered in
-        // slot A is never resolvable through slot B.
+        // Each slot allocates inside its own numeric block, so two accounts
+        // never produce the same chat id for different chats (a shared id would
+        // make Telegram X mix up chats/avatars across accounts).
+        assertTrue("chat ids must be distinct across accounts", idA != idB)
+        assertTrue(
+            "user ids must be distinct across accounts",
+            a.userIdFor("u0A") != b.userIdFor("u0B")
+        )
+        // Each slot only resolves its OWN guids.
         assertEquals(guidA, a.guidForChat(idA))
         assertEquals(guidB, b.guidForChat(idB))
         assertEquals(null, b.guidForChat(idA))

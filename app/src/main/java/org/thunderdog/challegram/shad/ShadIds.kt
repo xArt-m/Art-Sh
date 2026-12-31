@@ -32,18 +32,29 @@ import java.util.concurrent.atomic.AtomicLong
  * Everything here is per-account: `ShadSlot` owns one [ShadIds] instance, so
  * two Shad accounts can never share a chat id.
  */
-internal class ShadIds(accountId: Int) {
+class ShadIds(accountId: Int) {
 
     private val accountId = accountId
     private val tag = accountId.toLong() and 0xffffL
 
+    /**
+     * Per-account numeric range. Telegram X keeps every account's data in one
+     * process and keys caches/lists by plain `long` ids, so two accounts MUST
+     * NOT produce the same id for different chats/users. Each slot therefore
+     * allocates inside its own block: account N owns `[N*BLOCK+1, (N+1)*BLOCK]`.
+     * `BLOCK` is small enough that `fromSupergroupId` stays inside Telegram X's
+     * supergroup range (MAX_CHANNEL_ID = 10^12 - 2^31) while leaving room for
+     * 10^12 / 2^20 ≈ ~950k objects per account.
+     */
+    private val rangeBase: Long = (accountId.toLong() and 0xffffL) * BLOCK
+
     private val guidToChatId = ConcurrentHashMap<String, Long>()
     private val chatIdToGuid = ConcurrentHashMap<Long, String>()
-    private val nextChatId = AtomicLong(1L)
+    private val nextChatId = AtomicLong(rangeBase + 1L)
 
     private val guidToUserId = ConcurrentHashMap<String, Long>()
     private val userIdToGuid = ConcurrentHashMap<Long, String>()
-    private val nextUserId = AtomicLong(1L)
+    private val nextUserId = AtomicLong(rangeBase + 1L)
 
     private val localCounter = AtomicLong(0L)
 
@@ -187,6 +198,13 @@ internal class ShadIds(accountId: Int) {
          * for a very large number of contacts on one account.
          */
         const val MAX_USER_RANGE = 999_999_999_999L
+
+        /**
+         * Width of the id block reserved for one account. Account N allocates
+         * only inside `[N*BLOCK + 1, (N+1)*BLOCK]`, so ids from different
+         * accounts can never collide.
+         */
+        const val BLOCK = 1_000_000L
 
         /** Highest server sequence that survives `shl 20` inside an `Int`-sized id. */
         const val MAX_SEQUENCE = Int.MAX_VALUE.toLong()
